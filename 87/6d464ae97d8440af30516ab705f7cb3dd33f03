@@ -1,0 +1,19 @@
+.gitignore
+  s_4ad21ea6dba21c::t_f13863952ddf75 44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "876d464ae97d8440af30516ab705f7cb3dd33f03",
+  "prompts": {},
+  "sessions": {
+    "s_4ad21ea6dba21c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "768d9b96-3981-41b0-a3d9-93f8903e4041",
+        "model": "unknown"
+      },
+      "human_author": "Soren <sorensencc@gmail.com>"
+    }
+  }
+}
