@@ -46,7 +46,13 @@ foreach ($file in $stagedFiles) {
 }
 
 # Secret-scan gate
-& bash scripts/secret-scan-hook.sh
+# Use Git for Windows bash (sibling of git.exe), not whatever `bash` is first on
+# PATH: on this machine that is WSL bash, which cannot resolve a Windows
+# worktree's gitdir and made the scan a silent no-op.
+$gitCmd = (Get-Command git -ErrorAction Stop).Source
+$bash = Join-Path (Split-Path (Split-Path $gitCmd)) "bin\bash.exe"
+if (-not (Test-Path $bash)) { $bash = "bash" }
+& $bash scripts/secret-scan-hook.sh
 if ($LASTEXITCODE -ne 0) {
   Write-Host "❌ Commit blocked: secret scan failed"
   exit 1

@@ -3,6 +3,12 @@
 # Blocks commits that stage (a) non-example .env files or (b) content
 # matching live credential patterns. Sourced/called from .git/hooks/pre-commit.
 
+# Fail closed: if git cannot see a repo here (e.g. WSL bash on a Windows
+# worktree), the greps below would find nothing and wrongly pass.
+if ! git rev-parse --git-dir >/dev/null 2>&1; then
+  echo "BLOCKED: secret scan cannot run (git cannot resolve this repository from this shell)."
+  exit 1
+fi
 # (a) staged non-example env files
 env_files=$(git diff --cached --name-only --diff-filter=AM | grep -E '(^|/)\.env(\.|$)' | grep -vE '\.example$')
 if [ -n "$env_files" ]; then
