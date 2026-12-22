@@ -1,0 +1,21 @@
+.githooks/pre-commit.ps1
+  s_d64176e313a5de::t_11db080d5ace5e 49-55
+scripts/secret-scan-hook.sh
+  s_d64176e313a5de::t_111933de6701ef 6-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3efa9082b148f065091f4d0b37ff1b5944b20c13",
+  "prompts": {},
+  "sessions": {
+    "s_d64176e313a5de": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1b0ce3c0-a9a0-4c99-9539-1d4a4d17b8c5",
+        "model": "unknown"
+      },
+      "human_author": "Soren <sorensencc@gmail.com>"
+    }
+  }
+}
