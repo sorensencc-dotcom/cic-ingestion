@@ -1,0 +1,21 @@
+src/services/imageAnalysis/ImageAnalysisService.ts
+  s_189bf4734978a8::t_9e5be9388dade8 26
+src/tests/phase4-governance-e2e.test.ts
+  s_189bf4734978a8::t_8c6258cb50a6f0 200-201,468
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a821b59f69fcfebac703e57469767a7944fe6bea",
+  "prompts": {},
+  "sessions": {
+    "s_189bf4734978a8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a7c25c5b-fdb3-4153-85ce-ba49f324fabb",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "Soren <sorensencc@gmail.com>"
+    }
+  }
+}
