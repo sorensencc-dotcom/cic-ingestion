@@ -7,7 +7,8 @@ Write-Host "Running Phase 1 Contract Gate..."
 $keywords = @(Get-Content .github/phase-1-keywords.txt | Where-Object { $_ -notmatch "^#" })
 
 # Reject SPL keywords
-$stagedFiles = git diff --cached --name-only
+# ACMR: skip staged deletions (D); their paths no longer exist on disk to read.
+$stagedFiles = git diff --cached --name-only --diff-filter=ACMR
 foreach ($file in $stagedFiles) {
   $content = Get-Content $file -Raw
   foreach ($keyword in $keywords) {
