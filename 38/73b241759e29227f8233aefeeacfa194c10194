@@ -1,0 +1,19 @@
+.githooks/pre-commit.ps1
+  s_4ad21ea6dba21c::t_754ea06fd41a1e 10-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3873b241759e29227f8233aefeeacfa194c10194",
+  "prompts": {},
+  "sessions": {
+    "s_4ad21ea6dba21c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "768d9b96-3981-41b0-a3d9-93f8903e4041",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Soren <sorensencc@gmail.com>"
+    }
+  }
+}
