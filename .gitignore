@@ -41,3 +41,4 @@ graft/
 
 # local scratch output (redacted FamilySearch reads etc.)
 .tmp/
+.ijfw/
