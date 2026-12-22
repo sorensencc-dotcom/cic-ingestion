@@ -197,6 +197,8 @@ describe('Phase 4: Governance E2E — Proposal → Validation → Review → Can
         version: '1.0.0',
       }));
 
+      // Math.random() < 1 always holds, so every review approves: deterministic.
+      governanceEngine.setApprovalRate(1);
       const reviews = proposals.map(p => governanceEngine.review(p));
 
       expect(reviews.length).toBe(10);
@@ -463,6 +465,7 @@ describe('Phase 4: Governance E2E — Proposal → Validation → Review → Can
         version: '1.0.0',
       }));
 
+      governanceEngine.setApprovalRate(1); // deterministic: random < 1 always approves
       const reviews = proposals.map(p => governanceEngine.review(p));
       const approvalRate =
         reviews.filter(r => r.decision === 'approved').length / reviews.length;
