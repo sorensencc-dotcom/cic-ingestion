@@ -10,6 +10,7 @@
 import { UnifiedCloudGateway, DeterministicRoutingRule } from '../adapters/cloudProviderAdapter.ts';
 import { GrokMcpAdapter } from '../adapters/grokMcpAdapter.ts';
 import { GrokRoutingAdapter } from '../adapters/grokRoutingAdapter.ts';
+import { loadConfig } from './ConfigLoader.ts';
 
 // Initialize adapters
 const adapters = [
@@ -17,8 +18,8 @@ const adapters = [
   new GrokRoutingAdapter()
 ];
 
-// Define deterministic routing rules
-const rules: DeterministicRoutingRule[] = [
+// Default deterministic routing rules (used when CICConfig.cloudRouting is omitted)
+export const DEFAULT_CLOUD_ROUTING_RULES: DeterministicRoutingRule[] = [
   {
     model: 'grok-mcp-ops',
     provider: 'grok-mcp',
@@ -41,6 +42,20 @@ const rules: DeterministicRoutingRule[] = [
     priority: 5
   }
 ];
+
+function resolveRoutingRules(): DeterministicRoutingRule[] {
+  try {
+    const cfg = loadConfig();
+    if (cfg.cloudRouting?.rules && cfg.cloudRouting.rules.length > 0) {
+      return cfg.cloudRouting.rules;
+    }
+  } catch {
+    // Fall back to default rules if config file is unavailable
+  }
+  return DEFAULT_CLOUD_ROUTING_RULES;
+}
+
+const rules: DeterministicRoutingRule[] = resolveRoutingRules();
 
 // Export unified gateway singleton
 export const cloudGateway = new UnifiedCloudGateway(adapters, rules);

@@ -1,4 +1,5 @@
-import { FireDrillManager, FireDrillConfig } from './FireDrillManager';
+import { FireDrillManager } from './FireDrillManager';
+import { MockProvider } from '../tests/mocks/mockProvider';
 
 describe('FireDrillManager', () => {
   beforeEach(() => {
@@ -18,7 +19,7 @@ describe('FireDrillManager', () => {
 
   it('should execute drills and generate a report', async () => {
     jest.useRealTimers();
-    const manager = new FireDrillManager({ enabled: true, reportToSLO: true });
+    const manager = new FireDrillManager({ enabled: true, reportToSLO: true }, new MockProvider());
 
     const report = await manager.runDrills();
 

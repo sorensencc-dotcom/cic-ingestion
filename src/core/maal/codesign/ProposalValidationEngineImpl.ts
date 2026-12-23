@@ -59,9 +59,28 @@ export class ProposalValidationEngineImpl implements ProposalValidationEngine {
       builder.addError('CONSTRAINT_INVALID_ACTION', `Invalid action: ${delta.action}`, 'action');
     }
 
-    // Validate bounds against global constraints (Phase 1)
+    // Validate bounds against global constraints (Phase 1) matching constraintType unit
     if (delta.bounds) {
-      if (delta.bounds.max !== undefined && delta.bounds.max > GLOBAL_ROUTING_BOUNDS.maxCostPerTask) {
+      const constraintType = (delta.constraintType || '').toLowerCase();
+
+      if (
+        delta.bounds.min !== undefined &&
+        delta.bounds.max !== undefined &&
+        delta.bounds.min > delta.bounds.max
+      ) {
+        builder.addError(
+          'CONSTRAINT_INVALID_BOUNDS',
+          `Constraint min (${delta.bounds.min}) exceeds max (${delta.bounds.max})`,
+          'bounds',
+          delta.bounds,
+        );
+      }
+
+      if (
+        constraintType.includes('cost') &&
+        delta.bounds.max !== undefined &&
+        delta.bounds.max > GLOBAL_ROUTING_BOUNDS.maxCostPerTask
+      ) {
         builder.addError(
           'CONSTRAINT_EXCEEDS_GLOBAL_COST_CEILING',
           `Constraint max (${delta.bounds.max}) exceeds global ceiling (${GLOBAL_ROUTING_BOUNDS.maxCostPerTask})`,
@@ -70,7 +89,11 @@ export class ProposalValidationEngineImpl implements ProposalValidationEngine {
         );
       }
 
-      if (delta.bounds.max !== undefined && delta.bounds.max > GLOBAL_ROUTING_BOUNDS.maxLatencyPerTask) {
+      if (
+        constraintType.includes('latency') &&
+        delta.bounds.max !== undefined &&
+        delta.bounds.max > GLOBAL_ROUTING_BOUNDS.maxLatencyPerTask
+      ) {
         builder.addError(
           'CONSTRAINT_EXCEEDS_GLOBAL_LATENCY_CEILING',
           `Constraint max (${delta.bounds.max}) exceeds global ceiling (${GLOBAL_ROUTING_BOUNDS.maxLatencyPerTask})`,

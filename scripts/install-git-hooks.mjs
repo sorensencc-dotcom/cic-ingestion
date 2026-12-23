@@ -13,13 +13,17 @@ try {
   process.exit(0);
 }
 
-const hooksDir = path.resolve(repoRoot, gitDir, 'hooks');
-fs.mkdirSync(hooksDir, { recursive: true });
+const hooksDir = path.join(repoRoot, '.githooks');
+if (!fs.existsSync(path.join(hooksDir, 'pre-commit'))) {
+  console.warn('Warning: .githooks/pre-commit not found; skipping hooksPath configuration.');
+  process.exit(0);
+}
 
-const hookPath = path.join(hooksDir, 'pre-commit');
-const hookBody = `#!/bin/sh
-node "${path.relative(repoRoot, path.join(here, 'secret-scan.mjs')).split(path.sep).join('/')}" || exit 1
-`;
+try {
+  fs.chmodSync(path.join(hooksDir, 'pre-commit'), 0o755);
+} catch {
+  // chmod is a no-op or unsupported on some Windows filesystems
+}
 
-fs.writeFileSync(hookPath, hookBody, { mode: 0o755 });
-console.log('Installed pre-commit secret-scan hook.');
+execFileSync('git', ['config', 'core.hooksPath', '.githooks'], { cwd: repoRoot });
+console.log('Configured git core.hooksPath to .githooks.');

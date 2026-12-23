@@ -1,14 +1,30 @@
 import * as fs from "fs";
+import * as os from "os";
 import * as path from "path";
 import { repairManifest, getRepairStats } from "./repairManifest";
 import { recordIngestion } from "./ingestionManifest";
 
-const MANIFEST_DIR = path.join(__dirname, "..", "..");
+const MANIFEST_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "cic-repair-test-"));
 const MANIFEST_PATH = path.join(MANIFEST_DIR, "ingestionManifest.jsonl");
 const MANIFEST_BACKUP = path.join(MANIFEST_DIR, "ingestionManifest.backup.jsonl");
 const LOCK_PATH = path.join(MANIFEST_DIR, "ingestionManifest.lock");
 
 describe("repairManifest", () => {
+  const prevManifestDir = process.env.CIC_MANIFEST_DIR;
+
+  beforeAll(() => {
+    process.env.CIC_MANIFEST_DIR = MANIFEST_DIR;
+  });
+
+  afterAll(() => {
+    if (prevManifestDir === undefined) {
+      delete process.env.CIC_MANIFEST_DIR;
+    } else {
+      process.env.CIC_MANIFEST_DIR = prevManifestDir;
+    }
+    fs.rmSync(MANIFEST_DIR, { recursive: true, force: true });
+  });
+
   beforeEach(() => {
     if (fs.existsSync(MANIFEST_PATH)) {
       fs.unlinkSync(MANIFEST_PATH);

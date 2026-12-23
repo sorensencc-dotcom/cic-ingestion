@@ -34,17 +34,24 @@ export function renderReportHtml(
   const date = new Date().toISOString().split('T')[0];
   const timestamp = new Date().toLocaleString();
 
-  // Prepare chart data (mock 7-day historical)
-  const chartData: DailyCostData[] = Array.from({ length: 7 }, (_, i) => {
-    const daysAgo = 6 - i;
-    const date = new Date();
-    date.setDate(date.getDate() - daysAgo);
-    return {
-      date: date.toISOString().split('T')[0],
-      tokens: Math.max(100, report.usage.dailyTokens - Math.random() * 500),
-      cost: Math.max(0.01, report.cost.dailyCost - Math.random() * 0.1),
-    };
-  });
+  // Prepare chart data from real 7-day history (or deterministic fallback if omitted)
+  const chartData: DailyCostData[] =
+    report.history7d && report.history7d.length > 0
+      ? report.history7d.map((d) => ({
+          date: d.date,
+          tokens: d.tokens,
+          cost: d.cost,
+        }))
+      : Array.from({ length: 7 }, (_, i) => {
+          const daysAgo = 6 - i;
+          const d = new Date();
+          d.setDate(d.getDate() - daysAgo);
+          return {
+            date: d.toISOString().split('T')[0],
+            tokens: daysAgo === 0 ? report.usage.dailyTokens : 0,
+            cost: daysAgo === 0 ? report.cost.dailyCost : 0,
+          };
+        });
 
   const modelData: ModelCostData[] = Object.entries(report.agents.burn).map(
     ([agent, data]) => ({

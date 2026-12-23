@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { Router, Request, Response } from 'express';
 import { ImageAnalysisService } from './ImageAnalysisService';
 import { AnalyzeImageRequest, AnalyzeImageResponse, OcrRequest, OcrResponse } from './types';
@@ -6,10 +7,6 @@ import { ImageAnalysisConfig } from './types';
 export function createImageAnalysisRouter(config: ImageAnalysisConfig): Router {
   const router = Router();
   const imageAnalysisService = new ImageAnalysisService(config);
-
-  function generateUUID(): string {
-    return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-  }
 
   router.post('/analyze/image', async (req: Request, res: Response) => {
     try {
@@ -27,7 +24,7 @@ export function createImageAnalysisRouter(config: ImageAnalysisConfig): Router {
       }
 
       // Service call
-      const reqId = requestId || generateUUID();
+      const reqId = requestId || randomUUID();
       const response: AnalyzeImageResponse = await imageAnalysisService.analyze({
         imageBuffer,
         format,
@@ -59,7 +56,7 @@ export function createImageAnalysisRouter(config: ImageAnalysisConfig): Router {
         return res.status(400).json({ error: 'image too large (max 50 MB)' });
       }
 
-      const reqId = requestId || generateUUID();
+      const reqId = requestId || randomUUID();
       const response: OcrResponse = await imageAnalysisService.ocr({
         imageBuffer,
         format,

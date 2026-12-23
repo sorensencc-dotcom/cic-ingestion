@@ -112,6 +112,13 @@ export class UnifiedCloudGateway {
   }
 
   /**
+   * Check whether a deterministic routing rule exists for the given model.
+   */
+  hasRule(model: string): boolean {
+    return this.rules.some(r => r.model === model);
+  }
+
+  /**
    * Get all routing rules.
    */
   getRules(): DeterministicRoutingRule[] {
@@ -128,5 +135,6 @@ export class UnifiedCloudGateway {
     } else {
       this.rules.push(rule);
     }
+    this.rules.sort((a, b) => (b.priority || 0) - (a.priority || 0));
   }
 }

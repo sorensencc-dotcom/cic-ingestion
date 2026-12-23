@@ -23,12 +23,14 @@
 
 import { randomUUID } from 'crypto';
 import { Phase5SnapshotCapture } from './snapshot-capture';
+import { RolloutDecisionStatus } from './contracts';
 
 /**
  * Phase 4 Proposal record (input)
  */
 export interface Phase4Proposal {
   proposal_id: string;
+  proposalId?: string;
   title: string;
   description: string;
   cost_estimate: number;
@@ -101,7 +103,7 @@ export interface RolloutDecisionLogEntry {
   log_id: string;
   proposal_id: string;
   variant_id: string;
-  decision: 'promote_cohort' | 'continue_observing' | 'rollback' | 'promote_all';
+  decision: RolloutDecisionStatus;
   cohort_id: string;
   current_cohort_size: number;
   next_cohort_size?: number;

@@ -11,6 +11,7 @@
 import { DriftSignal, CodeLevelDriftDetector } from '../drift/CodeLevelDriftDetector.ts';
 import { InstinctOps, InstinctResult } from './InstinctOps.ts';
 import { getExecutionPolicyInterceptor, ExecutionPolicyInterceptor } from './ExecutionPolicyInterceptor.ts';
+import { ExecutionMode } from './ExecutionPolicy.ts';
 
 /**
  * Output from auto-healing process
@@ -223,7 +224,7 @@ export class ExecutionPolicyAutoHealing {
    */
   private amplifyConstraints(driftType: string, strategy: HealingStrategy): Record<string, any> {
     return {
-      mode: 'INSTINCT_ENFORCED', // new execution mode
+      mode: ExecutionMode.INSTINCT_ENFORCED, // aligned execution mode
       driftDetected: true,
       failureMode: driftType,
       ...strategy.constraintAmplification,

@@ -13,6 +13,28 @@ export function scan(relative: string): string[] {
   if (!existsSync(root)) return [];
   return readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap((e) => e.isDirectory() ? scan(join(relative, e.name)) : [join(relative, e.name).replaceAll('\\', '/')]);
 }
+export interface IntegrityManifest {
+  version?: string;
+  canonical_directories?: string[];
+  canonical_files?: string[];
+  canonical_script_locations?: string[];
+  hashes?: Record<string, string>;
+}
+
+export function loadIntegrityManifest(): IntegrityManifest {
+  return loadJson('repo_integrity_manifest.json') as IntegrityManifest;
+}
+
+export function getGovernedRoots(manifest: IntegrityManifest, subset?: string[]): string[] {
+  const scriptDirs = new Set(manifest.canonical_script_locations ?? []);
+  const canonicalDirs = (manifest.canonical_directories ?? []).filter((d) => !scriptDirs.has(d));
+  if (subset) {
+    const allowed = new Set(canonicalDirs);
+    return subset.filter((d) => allowed.has(d));
+  }
+  return canonicalDirs;
+}
+
 export function loadJson(relative: string): unknown { return JSON.parse(readFileSync(join(ROOT, relative), 'utf8')); }
 export function sha256(relative: string): string { return createHash('sha256').update(readFileSync(join(ROOT, relative))).digest('hex'); }
 export function runTool(step: string, timeout = 120000): { step: string; status: 'PASS' | 'FAIL'; result: unknown } {

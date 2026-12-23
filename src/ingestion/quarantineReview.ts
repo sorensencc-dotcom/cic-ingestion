@@ -1,29 +1,31 @@
 import * as fs from "fs";
-import * as path from "path";
 import { ManifestRecord } from "./types";
-import { loadManifest } from "./ingestionManifest";
+import { loadManifest, getManifestPaths } from "./ingestionManifest";
 
-const MANIFEST_DIR = path.join(__dirname, "..", "..");
-const MANIFEST_PATH = path.join(MANIFEST_DIR, "ingestionManifest.jsonl");
-const LOCK_PATH = path.join(MANIFEST_DIR, "ingestionManifest.lock");
-const TEMP_PATH = path.join(MANIFEST_DIR, "ingestionManifest.tmp");
 const LOCK_TIMEOUT_MS = 5000;
 
-// List all quarantined items (in quarantine lane or with quarantine flag)
-export function listQuarantined(): ManifestRecord[] {
+function getLatestRecordsById(): ManifestRecord[] {
   const records = loadManifest();
-  return records.filter(
-    (r) => r.lane === "quarantine" || r.operatorFlags?.quarantine === true
-  );
+  const latestById = new Map<string, ManifestRecord>();
+  for (const record of records) {
+    latestById.set(record.id, record);
+  }
+  return Array.from(latestById.values());
 }
 
-// Get single quarantined item by ID
+function isQuarantinedRecord(record: ManifestRecord): boolean {
+  return record.lane === "quarantine" || record.operatorFlags?.quarantine === true;
+}
+
+// List all quarantined items (deduplicated by latest generation per id)
+export function listQuarantined(): ManifestRecord[] {
+  return getLatestRecordsById().filter(isQuarantinedRecord);
+}
+
+// Get single quarantined item by ID (latest generation)
 export function getQuarantined(id: string): ManifestRecord | undefined {
-  const records = loadManifest();
-  return records.find(
-    (r) =>
-      r.id === id && (r.lane === "quarantine" || r.operatorFlags?.quarantine === true)
-  );
+  const latest = getLatestRecordsById().find((r) => r.id === id);
+  return latest && isQuarantinedRecord(latest) ? latest : undefined;
 }
 
 // Approve a quarantined item (mark for reingest, clear quarantine)
@@ -33,13 +35,18 @@ export function approveQuarantine(id: string, targetLane: string = "fast"): void
     throw new Error(`Quarantined record not found: ${id}`);
   }
 
-  // Update flags
-  record.operatorFlags.forceReingest = true;
-  record.operatorFlags.quarantine = false;
-  record.lane = targetLane as any;
+  const updated: ManifestRecord = {
+    ...record,
+    lane: targetLane as any,
+    operatorFlags: {
+      ...record.operatorFlags,
+      forceReingest: true,
+      quarantine: false,
+    },
+  };
 
   // Append updated record
-  appendRecord(record);
+  appendRecord(updated);
 }
 
 // Reject a quarantined item (mark as skip)
@@ -49,16 +56,22 @@ export function rejectQuarantine(id: string, reason?: string): void {
     throw new Error(`Quarantined record not found: ${id}`);
   }
 
-  // Update flags
-  record.operatorFlags.skip = true;
-  record.operatorFlags.quarantine = false;
+  const updated: ManifestRecord = {
+    ...record,
+    operatorFlags: {
+      ...record.operatorFlags,
+      skip: true,
+      quarantine: false,
+    },
+  };
 
   // Append updated record
-  appendRecord(record);
+  appendRecord(updated);
 }
 
 // Internal: append a record to manifest (handles locking)
 function appendRecord(record: ManifestRecord): void {
+  const { manifestPath } = getManifestPaths();
   const lockAcquired = acquireLock();
   if (!lockAcquired) {
     throw new Error(`Failed to acquire manifest lock after ${LOCK_TIMEOUT_MS}ms`);
@@ -66,10 +79,10 @@ function appendRecord(record: ManifestRecord): void {
 
   try {
     const line = JSON.stringify(record) + "\n";
-    fs.appendFileSync(MANIFEST_PATH, line, { encoding: "utf-8" });
+    fs.appendFileSync(manifestPath, line, { encoding: "utf-8" });
 
     // fsync
-    const fd = fs.openSync(MANIFEST_PATH, "a");
+    const fd = fs.openSync(manifestPath, "a");
     fs.fsyncSync(fd);
     fs.closeSync(fd);
   } finally {
@@ -78,10 +91,11 @@ function appendRecord(record: ManifestRecord): void {
 }
 
 function acquireLock(): boolean {
+  const { lockPath } = getManifestPaths();
   const startTime = Date.now();
   while (Date.now() - startTime < LOCK_TIMEOUT_MS) {
     try {
-      fs.writeFileSync(LOCK_PATH, "", { flag: "wx" });
+      fs.writeFileSync(lockPath, "", { flag: "wx" });
       return true;
     } catch (err: any) {
       if (err.code === "EEXIST") {
@@ -99,9 +113,10 @@ function acquireLock(): boolean {
 }
 
 function releaseLock(): void {
+  const { lockPath } = getManifestPaths();
   try {
-    if (fs.existsSync(LOCK_PATH)) {
-      fs.unlinkSync(LOCK_PATH);
+    if (fs.existsSync(lockPath)) {
+      fs.unlinkSync(lockPath);
     }
   } catch (err) {
     console.warn("Failed to release manifest lock:", err);

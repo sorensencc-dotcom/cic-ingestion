@@ -2,15 +2,30 @@ import fs from "node:fs";
 import path from "node:path";
 import { ModelSpec } from "./modelSpec";
 import { ConfigurationError } from "./errors";
-import { CLOUD_MODEL_SPECS } from "./cloudModelSpecs";
+import { CLOUD_MODEL_SPECS, CLOUD_PROVIDER_API_BASES } from "./cloudModelSpecs";
 
-const modelsBasePath =
-  process.env.NODE_ENV === "test"
-    ? path.join(process.cwd(), "src")
-    : path.join(process.cwd(), "src");
-const MODELS_DIR = path.join(modelsBasePath, "models");
+function resolveModelsDir(): string {
+  const candidates = [
+    typeof __dirname !== "undefined" ? path.resolve(__dirname, "..", "models") : null,
+    path.join(process.cwd(), "src", "models"),
+    path.join(process.cwd(), "cic-ingestion", "src", "models"),
+  ].filter((p): p is string => Boolean(p));
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return path.join(process.cwd(), "src", "models");
+}
+
+const MODELS_DIR = resolveModelsDir();
 
 let registry: Map<string, ModelSpec> | null = null;
+
+export function resetModelRegistry(): void {
+  registry = null;
+}
 
 export function loadModelRegistry(): Map<string, ModelSpec> {
   if (registry) return registry;
@@ -45,11 +60,16 @@ export function loadModelRegistry(): Map<string, ModelSpec> {
 }
 
 function convertCloudSpecToModelSpec(cloudSpec: (typeof CLOUD_MODEL_SPECS)[string]): ModelSpec {
+  const apiBase =
+    cloudSpec.apiBase ??
+    CLOUD_PROVIDER_API_BASES[cloudSpec.provider] ??
+    `https://api.${cloudSpec.provider}.com/v1`;
+
   return {
     name: cloudSpec.id,
     provider: cloudSpec.provider,
     type: "cloud-openai-compatible",
-    apiBase: `https://api.${cloudSpec.provider}.com/v1`,
+    apiBase,
     env: cloudSpec.auth.envVar,
     maxTokens: 4096,
     supports: {

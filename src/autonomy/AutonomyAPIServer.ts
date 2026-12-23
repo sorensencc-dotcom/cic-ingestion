@@ -7,6 +7,7 @@ import express, { Express, Request, Response, NextFunction } from "express";
 import cron from "node-cron";
 import { createExecutionRouter } from "./routes/execution.ts";
 import { createFireDrillRouter } from "./routes/firedrills.ts";
+import { FireDrillProvider } from "./FireDrillManager.ts";
 import { createConsoleRouter } from "./routes/console.ts";
 import { createMemoryRouter } from "./routes/memory.ts";
 import { createGovernanceRouter } from "./routes/governance.ts";
@@ -34,6 +35,7 @@ export interface AutonomyAPIServerConfig {
   host?: string;
   memoryQueryApiUrl?: string;
   roadmapContext?: any;
+  fireDrillProvider?: FireDrillProvider;
 }
 
 export class AutonomyAPIServer {
@@ -132,7 +134,7 @@ export class AutonomyAPIServer {
 
     // Mount routers
     const executionRouter = createExecutionRouter();
-    const fireDrillRouter = createFireDrillRouter();
+    const fireDrillRouter = createFireDrillRouter(this.config.fireDrillProvider);
     const memoryRouter = createMemoryRouter({
       memoryStoreUrl: this.config.memoryQueryApiUrl || process.env.MEMORY_STORE_URL || "http://localhost:3110",
     });

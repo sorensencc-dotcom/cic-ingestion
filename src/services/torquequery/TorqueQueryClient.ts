@@ -76,24 +76,26 @@ export class TorqueQueryClient {
    * Skips diversity scoring, uses pre-normalized embeddings, reduced candidates.
    */
   private async executeOptimizedQuery(queryParams: any): Promise<any> {
-    // Use pre-normalized embedding if provided
-    if (queryParams.embedding) {
-      queryParams.normalized_embedding = this.normalizeEmbedding(queryParams.embedding);
-      delete queryParams.embedding; // Use normalized version
+    const payload = { ...queryParams };
+
+    // Use pre-normalized embedding if provided (SearchRequest expects number[])
+    if (Array.isArray(payload.embedding)) {
+      payload.normalized_embedding = this.normalizeEmbedding(payload.embedding).vector;
+      delete payload.embedding;
     }
 
     // Reduce MMR candidate pool for speed (50% reduction)
-    if (queryParams.candidates) {
-      queryParams.candidates = Math.ceil(queryParams.candidates * 0.5);
+    if (payload.candidates) {
+      payload.candidates = Math.ceil(payload.candidates * 0.5);
     }
 
     // Add fast-path flag to server
-    queryParams.fast_path = true;
+    payload.fast_path = true;
 
     return this.fetch('/search', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(queryParams),
+      body: JSON.stringify(payload),
     });
   }
 

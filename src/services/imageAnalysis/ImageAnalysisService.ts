@@ -23,7 +23,7 @@ export class ImageAnalysisService {
   }
 
   async analyze(request: AnalyzeImageRequest): Promise<AnalyzeImageResponse> {
-    if (typeof request.imageBuffer !== 'string' || (request.imageBuffer.length > 0 && /[^A-Za-z0-9+/=\s]/.test(request.imageBuffer))) {
+    if (typeof request.imageBuffer !== 'string' || (request.imageBuffer.length > 0 && !/^[A-Za-z0-9+/=\s]+$/.test(request.imageBuffer))) {
       throw new Error('Malformed base64 payload');
     }
 
@@ -120,7 +120,11 @@ export class ImageAnalysisService {
         format,
         size: imageBuffer.length,
         processedAt: new Date().toISOString(),
-        latencyMs: Math.random() * 50 + 10,
+        latencyMs: 0,
+        degraded: true,
+        error: this.visionApiKey
+          ? 'Vision API OCR failed; returning degraded empty result'
+          : 'Vision API key not configured; returning degraded empty result',
       },
     };
   }
@@ -211,8 +215,12 @@ export class ImageAnalysisService {
         size: imageBuffer.length,
         processedAt: new Date().toISOString(),
         visionApiUsed: false,
-        latencyMs: Math.random() * 50 + 10, // Mock 10-60 ms
+        latencyMs: 0,
         apiProvider: 'mock',
+        degraded: true,
+        error: this.visionApiKey
+          ? 'Vision API failed; returning degraded fallback result'
+          : 'Vision API key not configured; returning degraded fallback result',
       },
     };
   }

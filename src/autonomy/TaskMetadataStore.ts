@@ -39,6 +39,7 @@ export interface TaskExecutionRecord {
 export class TaskMetadataStore {
   private contexts = new Map<string, ExecutionContext>();
   private executions = new Map<string, TaskExecutionRecord>();
+  private currentContext: ExecutionContext | null = null;
 
   /**
    * Store execution context for a task (called before ScheduleWakeup)
@@ -63,43 +64,44 @@ export class TaskMetadataStore {
   }
 
   /**
-   * Get current execution context by taskId or from global if set
+   * Get current execution context by taskId or from instance currentContext if set
    */
   getCurrentContext(taskId?: string): ExecutionContext | null {
     if (taskId) {
       return this.getContext(taskId);
     }
-    // Fallback: check global context if set
-    return globalTaskContext || null;
+    return this.currentContext;
   }
 
   /**
-   * Set current execution context globally (for single task execution)
+   * Set current execution context on this store instance
    */
   setCurrentContext(context: ExecutionContext): void {
-    globalTaskContext = context;
     this.registerTask(context);
+    this.currentContext = this.getContext(context.taskId);
   }
 
   /**
    * Clear current execution context
    */
   clearCurrentContext(): void {
-    globalTaskContext = null;
+    this.currentContext = null;
   }
 
   /**
-   * Start task execution record
+   * Start task execution record with merged context
    */
   startExecution(context: ExecutionContext): TaskExecutionRecord {
+    this.registerTask(context);
+    const mergedContext = this.getContext(context.taskId) || context;
     const record: TaskExecutionRecord = {
-      taskId: context.taskId,
-      context,
+      taskId: mergedContext.taskId,
+      context: mergedContext,
       startedAt: new Date(),
       status: 'RUNNING',
       toolCalls: [],
     };
-    this.executions.set(context.taskId, record);
+    this.executions.set(mergedContext.taskId, record);
     return record;
   }
 
@@ -206,12 +208,6 @@ export class TaskMetadataStore {
     );
   }
 }
-
-/**
- * Global context for current task execution
- * Set when task starts, cleared when task ends
- */
-let globalTaskContext: ExecutionContext | null = null;
 
 /**
  * Global store instance

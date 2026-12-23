@@ -10,6 +10,8 @@ import { azureOpenAIProvider } from "../providers/azureOpenAI";
 import { mockProvider } from "../providers/mock";
 import { ProviderError, RoutingError } from "./errors";
 import { logEvent } from "../observability/events";
+import { UnifiedCloudGateway } from "../adapters/cloudProviderAdapter";
+import { cloudGateway as defaultCloudGateway } from "../config/cloudRoutingConfig";
 
 export interface ChatPayload {
   model: string;
@@ -47,6 +49,8 @@ export interface Provider {
 export interface RouterConfig {
   providerTimeoutMs?: number;
   driftThresholdPct?: number;
+  allowCloud?: boolean;
+  cloudGateway?: UnifiedCloudGateway;
 }
 
 export class ResponseValidator {
@@ -136,13 +140,57 @@ export class ModelRouter {
   }
 }
 
-const cloudProviderStub: Provider = {
-  callChat: async () => {
-    throw new RoutingError(
-      "Cloud models must be dispatched through adapterGatewayAPI with routing.allowCloud=true"
-    );
-  },
-};
+function formatMessagesAsPrompt(messages: ChatPayload["messages"]): string {
+  return messages.map((m) => `${m.role}: ${m.content}`).join("\n");
+}
+
+export function createCloudOpenAICompatibleProvider(
+  gateway: UnifiedCloudGateway = defaultCloudGateway,
+  allowCloud: boolean = true
+): Provider {
+  return {
+    async callChat(spec, payload) {
+      if (!allowCloud || process.env.MAAL_MODE === "local") {
+        throw new RoutingError(
+          `Cloud model ${spec.name} is disabled in local mode`
+        );
+      }
+
+      if (gateway.hasRule(spec.name)) {
+        const res = await gateway.route({
+          model: spec.name,
+          prompt: formatMessagesAsPrompt(payload.messages),
+          max_tokens: payload.maxTokens,
+          temperature: payload.temperature,
+          metadata: { messages: payload.messages, tools: payload.tools },
+        });
+
+        return {
+          raw: {
+            ...res,
+            choices: [{ message: { content: res.completion } }],
+          },
+          text: res.completion,
+          model: res.model,
+          tokensUsed: {
+            input: 0,
+            output: res.tokens_used,
+          },
+        };
+      }
+
+      if (spec.apiBase) {
+        return openaiCompatibleProvider.callChat(spec, payload);
+      }
+
+      throw new RoutingError(
+        `No UnifiedCloudGateway rule or apiBase configured for cloud model: ${spec.name}`
+      );
+    },
+  };
+}
+
+export const cloudOpenAICompatibleProvider: Provider = createCloudOpenAICompatibleProvider();
 
 const providers: Record<string, Provider> = {
   "openai-compatible": openaiCompatibleProvider,
@@ -151,7 +199,7 @@ const providers: Record<string, Provider> = {
   ollama: ollamaProvider,
   "local-gguf": localProvider,
   "azure-openai": azureOpenAIProvider,
-  "cloud-openai-compatible": cloudProviderStub,
+  "cloud-openai-compatible": cloudOpenAICompatibleProvider,
   mock: mockProvider,
 };
 
@@ -168,7 +216,13 @@ export async function callModel(
   for (const modelName of fallbackModels) {
     try {
       const spec = getModelSpec(modelName);
-      const provider = providers[spec.type];
+      const provider =
+        spec.type === "cloud-openai-compatible" && (config.cloudGateway || config.allowCloud !== undefined)
+          ? createCloudOpenAICompatibleProvider(
+              config.cloudGateway ?? defaultCloudGateway,
+              config.allowCloud ?? true
+            )
+          : providers[spec.type];
 
       if (!provider) {
         lastError = new ProviderError(`No provider for type: ${spec.type}`);

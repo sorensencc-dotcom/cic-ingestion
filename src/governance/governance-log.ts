@@ -1,4 +1,5 @@
 import { CanaryResult } from './canary-engine';
+import { GovernanceDecisionStatus, PromotionAction } from './contracts';
 
 /**
  * GovernanceLogEntry: Immutable record of a proposal's journey through Phase 4 governance
@@ -10,16 +11,18 @@ import { CanaryResult } from './canary-engine';
  * - heal_decision: promotion outcome ('promote', 'rollback', 'hold')
  * - reason: human-readable reason for decision
  * - carried_to_phase: next phase (5 for promote, 4 for rollback/hold)
+ * - orchestration_cost: optional orchestration cost for distribution telemetry
  */
 export interface GovernanceLogEntry {
   proposal_id: string;
   phase: number;
   timestamp: Date;
-  governance_decision: 'approved' | 'rejected';
+  governance_decision: Extract<GovernanceDecisionStatus, 'approved' | 'rejected'>;
   canary_result?: CanaryResult;
-  heal_decision: 'promote' | 'rollback' | 'hold';
+  heal_decision: PromotionAction;
   reason: string;
   carried_to_phase: number;
+  orchestration_cost?: number;
 }
 
 /**
@@ -30,6 +33,8 @@ export interface CostDistribution {
   p75: number;
   p95: number;
 }
+
+export type CostExtractor = (entry: GovernanceLogEntry) => number | undefined;
 
 /**
  * GovernanceLog: Immutable audit trail for Phase 4 governance decisions
@@ -95,35 +100,34 @@ export class GovernanceLog {
   }
 
   /**
-   * Calculate cost distribution (P50, P75, P95) across all entries
-   * Uses orchestration_cost from entries
+   * Calculate cost distribution (P50, P75, P95) across all entries.
+   * Uses injected `costExtractor` or falls back to `entry.orchestration_cost`
+   * / `entry.canary_result.metrics.cost_delta`.
    *
    * @returns CostDistribution with p50, p75, p95 percentiles
    */
-  getCostDistribution(): CostDistribution {
+  getCostDistribution(costExtractor?: CostExtractor): CostDistribution {
     if (this.entryList.length === 0) {
       return { p50: 0, p75: 0, p95: 0 };
     }
 
-    // Extract costs from entries
     const costs = this.entryList
       .map((e) => {
-        // Costs are embedded in canary_result or available from context
-        // For now, we'll use a simple extraction; in real use, costs would
-        // be stored on the entry or parent record
-        return 0; // Placeholder - will be enhanced in integration
+        const extracted = costExtractor
+          ? costExtractor(e)
+          : e.orchestration_cost ?? e.canary_result?.metrics?.cost_delta;
+        return typeof extracted === 'number' && Number.isFinite(extracted) ? extracted : 0;
       })
       .sort((a, b) => a - b);
 
-    // Calculate percentiles
     const p50Index = Math.ceil(costs.length * 0.5) - 1;
     const p75Index = Math.ceil(costs.length * 0.75) - 1;
     const p95Index = Math.ceil(costs.length * 0.95) - 1;
 
     return {
-      p50: costs[Math.max(0, p50Index)] || 0,
-      p75: costs[Math.max(0, p75Index)] || 0,
-      p95: costs[Math.max(0, p95Index)] || 0,
+      p50: costs[Math.max(0, p50Index)] ?? 0,
+      p75: costs[Math.max(0, p75Index)] ?? 0,
+      p95: costs[Math.max(0, p95Index)] ?? 0,
     };
   }
 

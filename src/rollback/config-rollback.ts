@@ -6,16 +6,13 @@
  * enforces a <1s latency gate on consistency checks.
  */
 
-import * as crypto from 'crypto';
+import {
+  ConfigSnapshot,
+  computeConfigChecksum,
+  configSnapshotKey,
+} from '../governance/snapshot-contract';
 
-export interface ConfigSnapshot {
-  proposalId: string;
-  variantId: string;
-  configState: Record<string, unknown>;
-  checksum: string;
-  etcdRevision: number;
-  timestamp: number;
-}
+export type { ConfigSnapshot };
 
 export interface HealthCheckResult {
   passed: boolean;
@@ -44,11 +41,6 @@ export interface EtcdClient {
 
 const LATENCY_GATE_MS = 1000;
 
-function computeChecksum(configState: Record<string, unknown>): string {
-  const serialized = JSON.stringify(configState, Object.keys(configState).sort());
-  return crypto.createHash('sha256').update(serialized).digest('hex');
-}
-
 export class Phase7ConfigRollback {
   constructor(
     private readonly snapshotRegistry: SnapshotRegistryClient,
@@ -56,7 +48,7 @@ export class Phase7ConfigRollback {
   ) {}
 
   async restoreConfigSnapshot(proposalId: string, variantId: string): Promise<RollbackResult> {
-    const key = `proposal:${proposalId}:${variantId}:config`;
+    const key = configSnapshotKey(proposalId, variantId);
     const snapshot = await this.snapshotRegistry.get(key);
 
     if (!snapshot) {
@@ -75,7 +67,7 @@ export class Phase7ConfigRollback {
       return { success: false, reason: 'etcd_read_failed' };
     }
 
-    const restoredChecksum = computeChecksum(restored);
+    const restoredChecksum = computeConfigChecksum(restored);
     if (restoredChecksum !== snapshot.checksum) {
       return { success: false, reason: 'checksum_mismatch' };
     }
@@ -85,7 +77,7 @@ export class Phase7ConfigRollback {
 
   async checkConfigConsistency(proposalId: string, variantId: string): Promise<HealthCheckResult> {
     const startedAt = Date.now();
-    const key = `proposal:${proposalId}:${variantId}:config`;
+    const key = configSnapshotKey(proposalId, variantId);
     const snapshot = await this.snapshotRegistry.get(key);
 
     if (!snapshot) {
@@ -99,7 +91,7 @@ export class Phase7ConfigRollback {
       return { passed: false, reason: 'config_missing', check_timestamp: Date.now() };
     }
 
-    const currentChecksum = computeChecksum(currentConfig);
+    const currentChecksum = computeConfigChecksum(currentConfig);
     const elapsedMs = Date.now() - startedAt;
 
     if (elapsedMs > LATENCY_GATE_MS) {

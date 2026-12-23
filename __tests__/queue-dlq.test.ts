@@ -124,15 +124,24 @@ describe('Dead Letter Queue', () => {
       expect(dlq.getRecord('job-4')).not.toBeNull();
     });
 
-    test('should handle jobs without explicit id', () => {
-      const job: Job = { type: 'test', payload: {} };
+    test('should assign unique UUIDs to jobs without explicit id', () => {
+      const job1: Job = { type: 'test', payload: {} };
+      const job2: Job = { type: 'test', payload: {} };
       const error = new Error('Error');
 
-      const result = dlq.push(job, error, 'Failure');
+      const result1 = dlq.push(job1, error, 'Failure 1');
+      const result2 = dlq.push(job2, error, 'Failure 2');
 
-      expect(result.recordId).toBe('unknown');
-      const record = dlq.getRecord('unknown');
-      expect(record).not.toBeNull();
+      expect(result1.recordId).not.toBe('unknown');
+      expect(result2.recordId).not.toBe('unknown');
+      expect(result1.recordId).not.toBe(result2.recordId);
+
+      const record1 = dlq.getRecord(result1.recordId);
+      const record2 = dlq.getRecord(result2.recordId);
+      expect(record1).not.toBeNull();
+      expect(record2).not.toBeNull();
+      expect(record1?.failureReason).toBe('Failure 1');
+      expect(record2?.failureReason).toBe('Failure 2');
     });
   });
 

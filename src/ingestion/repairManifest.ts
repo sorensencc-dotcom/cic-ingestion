@@ -1,11 +1,7 @@
 import * as fs from "fs";
-import * as path from "path";
 import { ManifestRecord } from "./types";
+import { getManifestPaths } from "./ingestionManifest";
 
-const MANIFEST_DIR = path.join(__dirname, "..", "..");
-const MANIFEST_PATH = path.join(MANIFEST_DIR, "ingestionManifest.jsonl");
-const MANIFEST_BACKUP = path.join(MANIFEST_DIR, "ingestionManifest.backup.jsonl");
-const LOCK_PATH = path.join(MANIFEST_DIR, "ingestionManifest.lock");
 const LOCK_TIMEOUT_MS = 5000;
 
 interface RepairStats {
@@ -16,10 +12,11 @@ interface RepairStats {
 }
 
 function acquireLock(): boolean {
+  const { lockPath } = getManifestPaths();
   const start = Date.now();
   while (Date.now() - start < LOCK_TIMEOUT_MS) {
     try {
-      fs.writeFileSync(LOCK_PATH, "", { flag: "wx" });
+      fs.writeFileSync(lockPath, "", { flag: "wx" });
       return true;
     } catch {
       // File exists, wait and retry
@@ -29,8 +26,9 @@ function acquireLock(): boolean {
 }
 
 function releaseLock(): void {
+  const { lockPath } = getManifestPaths();
   try {
-    fs.unlinkSync(LOCK_PATH);
+    fs.unlinkSync(lockPath);
   } catch {
     // Lock may not exist
   }
@@ -69,8 +67,10 @@ export function repairManifest(): RepairStats {
     );
   }
 
+  const { manifestPath, backupPath } = getManifestPaths();
+
   try {
-    if (!fs.existsSync(MANIFEST_PATH)) {
+    if (!fs.existsSync(manifestPath)) {
       return {
         totalLines: 0,
         validLines: 0,
@@ -80,7 +80,7 @@ export function repairManifest(): RepairStats {
     }
 
     // Read original manifest
-    const content = fs.readFileSync(MANIFEST_PATH, "utf-8");
+    const content = fs.readFileSync(manifestPath, "utf-8");
     const lines = content.split("\n").filter((line) => line.trim());
 
     const stats: RepairStats = {
@@ -115,7 +115,7 @@ export function repairManifest(): RepairStats {
 
     // Backup original if corrupted lines found
     if (stats.corruptedLines.length > 0) {
-      fs.copyFileSync(MANIFEST_PATH, MANIFEST_BACKUP);
+      fs.copyFileSync(manifestPath, backupPath);
     }
 
     // Rewrite manifest with valid records only
@@ -123,13 +123,13 @@ export function repairManifest(): RepairStats {
       .map((r) => JSON.stringify(r))
       .join("\n");
     if (cleanContent) {
-      fs.writeFileSync(MANIFEST_PATH, cleanContent + "\n", { flag: "w" });
+      fs.writeFileSync(manifestPath, cleanContent + "\n", { flag: "w" });
     } else {
-      fs.writeFileSync(MANIFEST_PATH, "", { flag: "w" });
+      fs.writeFileSync(manifestPath, "", { flag: "w" });
     }
 
     // fsync
-    const fd = fs.openSync(MANIFEST_PATH, "a");
+    const fd = fs.openSync(manifestPath, "a");
     fs.fsyncSync(fd);
     fs.closeSync(fd);
 
@@ -140,7 +140,8 @@ export function repairManifest(): RepairStats {
 }
 
 export function getRepairStats(): RepairStats {
-  if (!fs.existsSync(MANIFEST_PATH)) {
+  const { manifestPath } = getManifestPaths();
+  if (!fs.existsSync(manifestPath)) {
     return {
       totalLines: 0,
       validLines: 0,
@@ -149,7 +150,7 @@ export function getRepairStats(): RepairStats {
     };
   }
 
-  const content = fs.readFileSync(MANIFEST_PATH, "utf-8");
+  const content = fs.readFileSync(manifestPath, "utf-8");
   const lines = content.split("\n").filter((line) => line.trim());
 
   const stats: RepairStats = {

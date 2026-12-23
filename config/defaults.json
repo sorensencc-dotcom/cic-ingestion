@@ -9,5 +9,30 @@
       "url": "http://torquequery:8080",
       "backfillHours": 48
     }
+  },
+  "cloudRouting": {
+    "rules": [
+      {
+        "model": "grok-mcp-ops",
+        "provider": "grok-mcp",
+        "max_latency_ms": 800,
+        "max_tokens": 2048,
+        "priority": 10
+      },
+      {
+        "model": "grok-mcp-rag",
+        "provider": "grok-mcp",
+        "max_latency_ms": 1200,
+        "max_tokens": 4096,
+        "priority": 10
+      },
+      {
+        "model": "grok-rt-general",
+        "provider": "grok-routing",
+        "max_latency_ms": 1500,
+        "max_tokens": 4096,
+        "priority": 5
+      }
+    ]
   }
 }

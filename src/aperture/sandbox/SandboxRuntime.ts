@@ -11,7 +11,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { SandboxHandle, SandboxSpec, PolicyDefinition } from '../types';
 
 /** Environment variables allowed through the sandbox boundary */
-const ENV_WHITELIST = ['PATH', 'NODE_ENV', 'LOG_LEVEL', 'TZ'];
+const ENV_WHITELIST = ['PATH', 'NODE_ENV', 'LOG_LEVEL', 'TZ', 'ComSpec', 'SystemRoot', 'PATHEXT'];
 
 /** Blocked env-var prefixes that may carry secrets or host credentials */
 const ENV_BLOCK_PREFIXES = ['VAULT_', 'ANTHROPIC_', 'OPENAI_', 'AWS_', 'GITHUB_'];
@@ -120,6 +120,7 @@ export class SandboxRuntime {
       agent: spec.agent,
       createdAt: new Date().toISOString(),
       tmpdir,
+      env: Object.freeze({ ...scopedEnv }),
       cleanup: async () => {
         await this.cleanup(sandboxId);
       }
@@ -132,30 +133,20 @@ export class SandboxRuntime {
   }
 
   /**
-   * Execute function within sandbox
+   * Execute function within sandbox without mutating global process.env.
+   * Scoped environment variables (including TMPDIR) are carried on handle.env
+   * and passed to child processes.
    */
   async execute<T>(
     handle: SandboxHandle,
-    fn: () => Promise<T>
+    fn: (scopedEnv?: Record<string, string>) => Promise<T>
   ): Promise<T> {
     if (!this.sandboxes.has(handle.id)) {
       throw new Error(`Sandbox ${handle.id} not found`);
     }
 
-    // Set environment for this execution
-    const originalTmpdir = process.env.TMPDIR;
-    process.env.TMPDIR = handle.tmpdir;
-
-    try {
-      return await fn();
-    } finally {
-      // Restore environment
-      if (originalTmpdir) {
-        process.env.TMPDIR = originalTmpdir;
-      } else {
-        delete process.env.TMPDIR;
-      }
-    }
+    const scopedEnv = this.meta.get(handle.id)?.env ?? handle.env;
+    return await fn(scopedEnv ? { ...scopedEnv } : undefined);
   }
 
   /**

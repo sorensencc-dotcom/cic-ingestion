@@ -5,6 +5,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 
 export interface LedgerEntry {
   ts: string;         // ISO timestamp
@@ -12,12 +13,13 @@ export interface LedgerEntry {
   tokensIn: number;
   tokensOut: number;
   totalTokens: number;
-  cost: number;       // USD
+  cost: number;       // Actual USD spent (0 for local models)
+  counterfactualCost?: number; // Estimated cloud USD saved when local === true
   source: string;     // e.g. "cic-ingest", "cic-orchestrate"
   stage: string;      // e.g. "ORCHESTRATE→SYNTHESIZE"
   agent: string;      // e.g. "researcher"
   jobId?: string;
-  local: boolean;     // true = local model, cost = 0
+  local: boolean;     // true = local model
   env?: 'dev' | 'prod';
 }
 
@@ -32,18 +34,50 @@ export interface DailySummary {
   emaCost: number;
   byStage: Record<string, number>;
   byAgent: Record<string, { tokens: number; cost: number; savings: number }>;
+  byEnv: {
+    dev: { tokens: number; cost: number };
+    prod: { tokens: number; cost: number };
+  };
+  history7d: Array<{ date: string; tokens: number; cost: number; savings: number }>;
+}
+
+function getActualCost(entry: LedgerEntry): number {
+  if (entry.local) {
+    // When counterfactualCost is provided separately, entry.cost may hold actual compute cost (typically 0).
+    // Legacy local entries overloaded entry.cost with counterfactual savings.
+    return entry.counterfactualCost !== undefined ? entry.cost : 0;
+  }
+  return entry.cost;
+}
+
+function getCounterfactualSavings(entry: LedgerEntry): number {
+  if (!entry.local) return 0;
+  return entry.counterfactualCost ?? entry.cost;
 }
 
 class UsageLedgerClass {
   private ledgerPath: string;
 
-  constructor() {
-    this.ledgerPath = path.join(process.cwd(), 'cic-usage-ledger.json');
+  constructor(ledgerPath?: string) {
+    this.ledgerPath = ledgerPath || path.join(process.cwd(), 'cic-usage-ledger.json');
+  }
+
+  private atomicWrite(payload: unknown): void {
+    const dir = path.dirname(this.ledgerPath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    const tmpPath = `${this.ledgerPath}.tmp.${process.pid}.${crypto.randomUUID()}`;
+    fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), 'utf-8');
+    if (fs.existsSync(this.ledgerPath)) {
+      fs.unlinkSync(this.ledgerPath);
+    }
+    fs.renameSync(tmpPath, this.ledgerPath);
   }
 
   private ensureLedger(): void {
     if (!fs.existsSync(this.ledgerPath)) {
-      fs.writeFileSync(this.ledgerPath, JSON.stringify({ entries: [] }, null, 2));
+      this.atomicWrite({ entries: [] });
     }
   }
 
@@ -51,7 +85,7 @@ class UsageLedgerClass {
     this.ensureLedger();
     const data = JSON.parse(fs.readFileSync(this.ledgerPath, 'utf-8'));
     data.entries.push(entry);
-    fs.writeFileSync(this.ledgerPath, JSON.stringify(data, null, 2));
+    this.atomicWrite(data);
   }
 
   private readEntries(): LedgerEntry[] {
@@ -73,12 +107,12 @@ class UsageLedgerClass {
     const weekly = entries.filter(e => new Date(e.ts).getTime() >= cutoff7d.getTime());
 
     const dailyTokens = daily.reduce((sum, e) => sum + e.totalTokens, 0);
-    const dailyCost = daily.reduce((sum, e) => sum + e.cost, 0);
-    const dailySavings = daily.filter(e => e.local).reduce((sum, e) => sum + e.cost, 0);
+    const dailyCost = daily.reduce((sum, e) => sum + getActualCost(e), 0);
+    const dailySavings = daily.reduce((sum, e) => sum + getCounterfactualSavings(e), 0);
 
     const weeklyTokens = weekly.reduce((sum, e) => sum + e.totalTokens, 0);
-    const weeklyCost = weekly.reduce((sum, e) => sum + e.cost, 0);
-    const weeklySavings = weekly.filter(e => e.local).reduce((sum, e) => sum + e.cost, 0);
+    const weeklyCost = weekly.reduce((sum, e) => sum + getActualCost(e), 0);
+    const weeklySavings = weekly.reduce((sum, e) => sum + getCounterfactualSavings(e), 0);
 
     const emaTokens = this.getEMA(daily, 'totalTokens');
     const emaCost = this.getEMA(daily, 'cost');
@@ -89,16 +123,44 @@ class UsageLedgerClass {
     });
 
     const byAgent: Record<string, { tokens: number; cost: number; savings: number }> = {};
+    const byEnv: DailySummary['byEnv'] = {
+      dev: { tokens: 0, cost: 0 },
+      prod: { tokens: 0, cost: 0 },
+    };
+
     daily.forEach(e => {
+      const actual = getActualCost(e);
+      const savings = getCounterfactualSavings(e);
       if (!byAgent[e.agent]) {
         byAgent[e.agent] = { tokens: 0, cost: 0, savings: 0 };
       }
       byAgent[e.agent].tokens += e.totalTokens;
-      byAgent[e.agent].cost += e.cost;
-      if (e.local) {
-        byAgent[e.agent].savings += e.cost;
+      byAgent[e.agent].cost += actual;
+      byAgent[e.agent].savings += savings;
+
+      const envKey = e.env === 'prod' ? 'prod' : 'dev';
+      byEnv[envKey].tokens += e.totalTokens;
+      byEnv[envKey].cost += actual;
+    });
+
+    const buckets = new Map<string, { tokens: number; cost: number; savings: number }>();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now.getTime() - i * day);
+      buckets.set(d.toISOString().split('T')[0], { tokens: 0, cost: 0, savings: 0 });
+    }
+    weekly.forEach(e => {
+      const dateKey = new Date(e.ts).toISOString().split('T')[0];
+      const bucket = buckets.get(dateKey);
+      if (bucket) {
+        bucket.tokens += e.totalTokens;
+        bucket.cost += getActualCost(e);
+        bucket.savings += getCounterfactualSavings(e);
       }
     });
+    const history7d = Array.from(buckets.entries()).map(([date, vals]) => ({
+      date,
+      ...vals,
+    }));
 
     return {
       dailyTokens,
@@ -111,6 +173,8 @@ class UsageLedgerClass {
       emaCost,
       byStage,
       byAgent,
+      byEnv,
+      history7d,
     };
   }
 
@@ -118,7 +182,7 @@ class UsageLedgerClass {
     if (entries.length === 0) return 0;
     let ema = 0;
     entries.forEach(e => {
-      const val = field === 'totalTokens' ? e.totalTokens : e.cost;
+      const val = field === 'totalTokens' ? e.totalTokens : getActualCost(e);
       ema = alpha * val + (1 - alpha) * ema;
     });
     return ema;

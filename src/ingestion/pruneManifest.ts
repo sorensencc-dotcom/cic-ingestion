@@ -1,11 +1,8 @@
 import * as fs from "fs";
 import * as path from "path";
 import { ManifestRecord } from "./types";
+import { getManifestPaths } from "./ingestionManifest";
 
-const MANIFEST_DIR = path.join(__dirname, "..", "..");
-const MANIFEST_PATH = path.join(MANIFEST_DIR, "ingestionManifest.jsonl");
-const ARCHIVE_DIR = path.join(MANIFEST_DIR, "manifests-archived");
-const LOCK_PATH = path.join(MANIFEST_DIR, "ingestionManifest.lock");
 const LOCK_TIMEOUT_MS = 5000;
 const RETENTION_DAYS = 90;
 
@@ -18,10 +15,11 @@ interface PruneStats {
 }
 
 function acquireLock(): boolean {
+  const { lockPath } = getManifestPaths();
   const start = Date.now();
   while (Date.now() - start < LOCK_TIMEOUT_MS) {
     try {
-      fs.writeFileSync(LOCK_PATH, "", { flag: "wx" });
+      fs.writeFileSync(lockPath, "", { flag: "wx" });
       return true;
     } catch {
       // File exists, wait and retry
@@ -31,8 +29,9 @@ function acquireLock(): boolean {
 }
 
 function releaseLock(): void {
+  const { lockPath } = getManifestPaths();
   try {
-    fs.unlinkSync(LOCK_PATH);
+    fs.unlinkSync(lockPath);
   } catch {
     // Lock may not exist
   }
@@ -66,8 +65,10 @@ export function pruneManifest(retentionDays: number = RETENTION_DAYS): PruneStat
     );
   }
 
+  const { manifestPath, archiveDir } = getManifestPaths();
+
   try {
-    if (!fs.existsSync(MANIFEST_PATH)) {
+    if (!fs.existsSync(manifestPath)) {
       return {
         totalRecords: 0,
         retainedRecords: 0,
@@ -76,12 +77,12 @@ export function pruneManifest(retentionDays: number = RETENTION_DAYS): PruneStat
     }
 
     // Create archive directory if needed
-    if (!fs.existsSync(ARCHIVE_DIR)) {
-      fs.mkdirSync(ARCHIVE_DIR, { recursive: true });
+    if (!fs.existsSync(archiveDir)) {
+      fs.mkdirSync(archiveDir, { recursive: true });
     }
 
     // Read manifest
-    const content = fs.readFileSync(MANIFEST_PATH, "utf-8");
+    const content = fs.readFileSync(manifestPath, "utf-8");
     const lines = content.split("\n").filter((line) => line.trim());
 
     const stats: PruneStats = {
@@ -124,7 +125,7 @@ export function pruneManifest(retentionDays: number = RETENTION_DAYS): PruneStat
     // Write archived records to archive file
     if (archivedRecords.length > 0) {
       const archiveFilename = `manifests-archived-${new Date().toISOString().split("T")[0]}.jsonl`;
-      const archivePath = path.join(ARCHIVE_DIR, archiveFilename);
+      const archivePath = path.join(archiveDir, archiveFilename);
       const archiveContent = archivedRecords
         .map((r) => JSON.stringify(r))
         .join("\n");
@@ -141,13 +142,13 @@ export function pruneManifest(retentionDays: number = RETENTION_DAYS): PruneStat
       .map((r) => JSON.stringify(r))
       .join("\n");
     if (retainedContent) {
-      fs.writeFileSync(MANIFEST_PATH, retainedContent + "\n", { flag: "w" });
+      fs.writeFileSync(manifestPath, retainedContent + "\n", { flag: "w" });
     } else {
-      fs.writeFileSync(MANIFEST_PATH, "", { flag: "w" });
+      fs.writeFileSync(manifestPath, "", { flag: "w" });
     }
 
     // fsync manifest
-    const fd = fs.openSync(MANIFEST_PATH, "a");
+    const fd = fs.openSync(manifestPath, "a");
     fs.fsyncSync(fd);
     fs.closeSync(fd);
 
@@ -158,7 +159,8 @@ export function pruneManifest(retentionDays: number = RETENTION_DAYS): PruneStat
 }
 
 export function getPruneStats(retentionDays: number = RETENTION_DAYS): PruneStats {
-  if (!fs.existsSync(MANIFEST_PATH)) {
+  const { manifestPath } = getManifestPaths();
+  if (!fs.existsSync(manifestPath)) {
     return {
       totalRecords: 0,
       retainedRecords: 0,
@@ -166,7 +168,7 @@ export function getPruneStats(retentionDays: number = RETENTION_DAYS): PruneStat
     };
   }
 
-  const content = fs.readFileSync(MANIFEST_PATH, "utf-8");
+  const content = fs.readFileSync(manifestPath, "utf-8");
   const lines = content.split("\n").filter((line) => line.trim());
 
   const stats: PruneStats = {

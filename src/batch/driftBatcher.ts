@@ -19,15 +19,23 @@ export interface DriftCheckResult {
  * Batches drift checks for efficiency.
  * Collects requests, executes single ingest call, distributes results.
  */
+export type FlushHandler = (batch: DriftCheckRequest[]) => Promise<void> | void;
+
 export class DriftBatcher {
   private queue: DriftCheckRequest[] = [];
   private flushIntervalMs: number;
   private maxBatchSize: number;
   private flushTimer: NodeJS.Timeout | null = null;
+  private onFlush?: FlushHandler;
 
-  constructor(flushIntervalMs: number = 100, maxBatchSize: number = 50) {
+  constructor(
+    flushIntervalMs: number = 100,
+    maxBatchSize: number = 50,
+    onFlush?: FlushHandler
+  ) {
     this.flushIntervalMs = flushIntervalMs;
     this.maxBatchSize = maxBatchSize;
+    this.onFlush = onFlush;
   }
 
   add(request: DriftCheckRequest): void {
@@ -35,14 +43,14 @@ export class DriftBatcher {
 
     // Auto-flush if batch full
     if (this.queue.length >= this.maxBatchSize) {
-      this.flush();
+      void this.flush();
     } else if (!this.flushTimer) {
       // Start timer if not already running
-      this.flushTimer = setTimeout(() => this.flush(), this.flushIntervalMs);
+      this.flushTimer = setTimeout(() => void this.flush(), this.flushIntervalMs);
     }
   }
 
-  async flush(): Promise<void> {
+  async flush(): Promise<DriftCheckRequest[]> {
     if (this.flushTimer) {
       clearTimeout(this.flushTimer);
       this.flushTimer = null;
@@ -50,12 +58,14 @@ export class DriftBatcher {
 
     // No-op if queue empty
     if (this.queue.length === 0) {
-      return;
+      return [];
     }
 
     const batch = this.queue.splice(0, this.maxBatchSize);
-    // Actual execution happens in async job (see driftDetectionJob)
-    // This just batches; caller handles async execution
+    if (this.onFlush) {
+      await this.onFlush(batch);
+    }
+    return batch;
   }
 
   size(): number {
@@ -72,7 +82,8 @@ export class DriftBatcher {
 }
 
 /**
- * Execute batched drift checks via single ingest call.
+ * Execute batched drift checks while correlating each request's own slugs with its baselineHash.
+ * Requests with identical sorted slug sets share a single ingest call.
  */
 export async function executeBatchedDriftChecks(
   grok: GrokProvider,
@@ -82,48 +93,66 @@ export async function executeBatchedDriftChecks(
     return [];
   }
 
-  const startTime = Date.now();
-
-  // Collect all unique slugs from batch
-  const allSlugs = new Set<string>();
+  // Group requests by canonicalized slug set so each request is compared against its own corpus
+  const groups = new Map<string, { slugs: string[]; items: DriftCheckRequest[] }>();
   for (const req of requests) {
-    req.slugs.forEach(slug => allSlugs.add(slug));
+    const uniqueSortedSlugs = Array.from(new Set(req.slugs)).sort();
+    const key = JSON.stringify(uniqueSortedSlugs);
+    const existing = groups.get(key);
+    if (existing) {
+      existing.items.push(req);
+    } else {
+      groups.set(key, { slugs: uniqueSortedSlugs, items: [req] });
+    }
   }
 
-  // Single ingest call for entire batch
-  const ingestResult: any = await grok.execute({
-    kind: "ingest",
-    slugs: Array.from(allSlugs),
-  });
+  const resultsById = new Map<string, DriftCheckResult>();
 
-  const currentHash = ingestResult.lineage?.corpusHash ?? "";
-  const latencyMs = Date.now() - startTime;
+  for (const { slugs, items } of groups.values()) {
+    const startTime = Date.now();
+    const ingestResult: any = await grok.execute({
+      kind: "ingest",
+      slugs,
+    });
+    const currentHash = ingestResult.lineage?.corpusHash ?? "";
+    const latencyMs = Date.now() - startTime;
 
-  // Distribute results to all requests
-  const results: DriftCheckResult[] = requests.map(req => ({
-    id: req.id,
-    baselineHash: req.baselineHash,
-    currentHash,
-    driftScore: req.baselineHash === currentHash ? 0 : 1,
-    hasDrift: req.baselineHash !== currentHash,
-    latencyMs,
-  }));
+    for (const req of items) {
+      resultsById.set(req.id, {
+        id: req.id,
+        baselineHash: req.baselineHash,
+        currentHash,
+        driftScore: req.baselineHash === currentHash ? 0 : 1,
+        hasDrift: req.baselineHash !== currentHash,
+        latencyMs,
+      });
+    }
+  }
 
-  return results;
+  return requests.map(req => resultsById.get(req.id)!);
 }
 
 /**
  * Drift detection job (runs daily/weekly).
- * Collects drift checks throughout period, executes once.
+ * Collects drift checks throughout period, executes batches without discarding them.
  */
 export class DriftDetectionJob {
   private grok: GrokProvider;
   private batcher: DriftBatcher;
   private results: Map<string, DriftCheckResult> = new Map();
+  private inFlight: Promise<void>[] = [];
 
   constructor(grok: GrokProvider) {
     this.grok = grok;
-    this.batcher = new DriftBatcher(500, 100); // Flush every 500ms or 100 items
+    this.batcher = new DriftBatcher(500, 100, (batch) => {
+      const p = executeBatchedDriftChecks(this.grok, batch).then((batchResults) => {
+        for (const res of batchResults) {
+          this.results.set(res.id, res);
+        }
+      });
+      this.inFlight.push(p);
+      return p;
+    });
   }
 
   checkDrift(
@@ -135,11 +164,14 @@ export class DriftDetectionJob {
   }
 
   async execute(): Promise<DriftCheckResult[]> {
-    // Flush remaining items
-    await this.batcher.flush();
-
-    // Get all queued requests (this is simplified; real impl would track them)
-    // For now, return completed results
+    // Flush all remaining items in batches
+    while (this.batcher.size() > 0) {
+      await this.batcher.flush();
+    }
+    if (this.inFlight.length > 0) {
+      await Promise.all(this.inFlight);
+      this.inFlight = [];
+    }
     return Array.from(this.results.values());
   }
 

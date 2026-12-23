@@ -59,6 +59,8 @@ export interface HealthCheckGateOptions {
   configValidator?: HealthCheckValidator;
   flagValidator?: HealthCheckValidator;
   lineageValidator?: HealthCheckValidator;
+  /** When true, missing Phase 6 validators (stateStore/database) also fail closed instead of defaulting to pass. */
+  strict?: boolean;
 }
 
 export class HealthCheckGate {
@@ -67,6 +69,7 @@ export class HealthCheckGate {
   private configValidator?: HealthCheckValidator;
   private flagValidator?: HealthCheckValidator;
   private lineageValidator?: HealthCheckValidator;
+  private strict: boolean;
 
   constructor(options: HealthCheckGateOptions = {}) {
     this.stateStoreValidator = options.stateStoreValidator;
@@ -74,6 +77,7 @@ export class HealthCheckGate {
     this.configValidator = options.configValidator;
     this.flagValidator = options.flagValidator;
     this.lineageValidator = options.lineageValidator;
+    this.strict = options.strict ?? false;
   }
 
   async validateRollback(
@@ -90,10 +94,10 @@ export class HealthCheckGate {
       feature_flags_consistent,
       rollback_lineage_complete,
     ] = await Promise.all([
-      this.checkStateStore(proposalId, variantId),
-      this.checkDatabase(proposalId, variantId),
-      this.checkConfig(proposalId, variantId),
-      this.checkFlags(proposalId, variantId),
+      this.runValidator(this.stateStoreValidator, proposalId, variantId, 'state_store_validator_missing', this.strict),
+      this.runValidator(this.databaseValidator, proposalId, variantId, 'database_validator_missing', this.strict),
+      this.runValidator(this.configValidator, proposalId, variantId, 'config_validator_missing', true),
+      this.runValidator(this.flagValidator, proposalId, variantId, 'flag_validator_missing', true),
       this.checkLineage(proposalId, variantId, rollbackLog),
     ]);
 
@@ -123,32 +127,17 @@ export class HealthCheckGate {
     };
   }
 
-  private async checkStateStore(proposalId: string, variantId: string): Promise<HealthCheckResult> {
-    if (this.stateStoreValidator) {
-      return this.stateStoreValidator.check(proposalId, variantId);
+  private async runValidator(
+    validator: HealthCheckValidator | undefined,
+    proposalId: string,
+    variantId: string,
+    missingReason: string,
+    required: boolean
+  ): Promise<HealthCheckResult> {
+    if (validator) {
+      return validator.check(proposalId, variantId);
     }
-    return { passed: true };
-  }
-
-  private async checkDatabase(proposalId: string, variantId: string): Promise<HealthCheckResult> {
-    if (this.databaseValidator) {
-      return this.databaseValidator.check(proposalId, variantId);
-    }
-    return { passed: true };
-  }
-
-  private async checkConfig(proposalId: string, variantId: string): Promise<HealthCheckResult> {
-    if (this.configValidator) {
-      return this.configValidator.check(proposalId, variantId);
-    }
-    return { passed: false, reason: 'config_validator_missing' };
-  }
-
-  private async checkFlags(proposalId: string, variantId: string): Promise<HealthCheckResult> {
-    if (this.flagValidator) {
-      return this.flagValidator.check(proposalId, variantId);
-    }
-    return { passed: false, reason: 'flag_validator_missing' };
+    return required ? { passed: false, reason: missingReason } : { passed: true };
   }
 
   private async checkLineage(

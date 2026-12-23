@@ -5,17 +5,13 @@
 
 import Ajv from 'ajv';
 import { readFileSync } from 'fs';
-import { join, dirname } from 'path';
+import { join } from 'path';
+import { resolvePackageRoot } from './ConfigLoader.ts';
 
 const ajv = new Ajv({ allErrors: true });
 
-// Load schema at module initialization - try cic-ingestion/config first, then fall back
-let schemaPath = join(process.cwd(), 'cic-ingestion/config/schema.json');
-try {
-  readFileSync(schemaPath, 'utf8');
-} catch {
-  schemaPath = join(process.cwd(), 'config/schema.json');
-}
+// Load schema at module initialization relative to unified package root
+const schemaPath = join(resolvePackageRoot(), 'config', 'schema.json');
 const schemaContent = readFileSync(schemaPath, 'utf8');
 const schema = JSON.parse(schemaContent);
 

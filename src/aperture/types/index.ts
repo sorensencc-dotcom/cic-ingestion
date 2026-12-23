@@ -183,6 +183,7 @@ export interface SandboxHandle {
   agent: string;
   createdAt: string;
   tmpdir: string;
+  readonly env?: Record<string, string>;
   cleanup(): Promise<void>;
 }
 

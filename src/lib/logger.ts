@@ -1,1 +1,1 @@
-export const log = (...args: any[]) => console.log("[cic]", ...args);
+export { log } from "../utils/logger";

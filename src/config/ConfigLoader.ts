@@ -7,6 +7,14 @@
 import fs from 'fs';
 import path from 'path';
 
+export interface CloudRoutingRuleConfig {
+  model: string;
+  provider: string;
+  max_latency_ms?: number;
+  max_tokens?: number;
+  priority?: number;
+}
+
 export interface CICConfig {
   services: {
     kg: {
@@ -19,11 +27,39 @@ export interface CICConfig {
       backfillHours: number;
     };
   };
+  cloudRouting?: {
+    rules: CloudRoutingRuleConfig[];
+  };
+}
+
+/**
+ * Resolve the cic-ingestion package root deterministically,
+ * preferring __dirname-relative paths over process.cwd().
+ */
+export function resolvePackageRoot(): string {
+  const candidates = [
+    typeof __dirname !== 'undefined' ? path.resolve(__dirname, '..', '..') : null,
+    typeof __dirname !== 'undefined' ? path.resolve(__dirname, '..', '..', '..') : null,
+    process.cwd(),
+    path.join(process.cwd(), 'cic-ingestion'),
+  ].filter((p): p is string => Boolean(p));
+
+  for (const candidate of candidates) {
+    if (
+      fs.existsSync(path.join(candidate, 'config', 'defaults.json')) &&
+      fs.existsSync(path.join(candidate, 'config', 'schema.json'))
+    ) {
+      return candidate;
+    }
+  }
+
+  return process.cwd();
 }
 
 export function loadConfig(): CICConfig {
-  // Load defaults from bundled file
-  const defaultsPath = path.join(process.cwd(), 'config/defaults.json');
+  // Load defaults from bundled file relative to package root
+  const packageRoot = resolvePackageRoot();
+  const defaultsPath = path.join(packageRoot, 'config', 'defaults.json');
   const defaultsContent = fs.readFileSync(defaultsPath, 'utf8');
   const defaults: CICConfig = JSON.parse(defaultsContent);
 

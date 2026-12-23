@@ -277,6 +277,17 @@ function toRollbackResult(result: { success: boolean; reason?: string }): Rollba
   };
 }
 
+export interface RollbackExecutionContext {
+  rollbackId: string;
+  proposalId: string;
+  variantId: string;
+}
+
+export type RollbackTargetHandler = (
+  targetId: string,
+  context?: RollbackExecutionContext
+) => Promise<RollbackResult>;
+
 export class RollbackExecutor {
   private stateStore: StateStore;
   private database: DatabaseRollback;
@@ -284,19 +295,15 @@ export class RollbackExecutor {
   private executedSteps: RollbackStep[] = [];
 
   /** Injected during Phase 7 composition (T7): performs config rollback (e.g. etcd). */
-  configRollbackHandler: (targetId: string) => Promise<RollbackResult>;
+  configRollbackHandler: RollbackTargetHandler;
   /** Injected during Phase 7 composition (T7): performs feature flag rollback (e.g. Unleash). */
-  flagRollbackHandler: (targetId: string) => Promise<RollbackResult>;
+  flagRollbackHandler: RollbackTargetHandler;
   /** Injected during Phase 7 composition (T7): mandatory post-rollback consistency gate. */
   private healthCheckGate?: HealthCheckGate;
 
-  /** Set at the start of each executeRollback() call; consumed by the Phase 7 handler closures. */
-  private currentProposalId = '';
-  private currentVariantId = '';
-
   constructor(
-    configRollbackHandler: (targetId: string) => Promise<RollbackResult> = defaultConfigRollbackHandler,
-    flagRollbackHandler: (targetId: string) => Promise<RollbackResult> = defaultFlagRollbackHandler,
+    configRollbackHandler: RollbackTargetHandler = defaultConfigRollbackHandler,
+    flagRollbackHandler: RollbackTargetHandler = defaultFlagRollbackHandler,
     configRollback?: Phase7ConfigRollback,
     flagRollback?: Phase7FeatureFlagRollback,
     healthCheckGate?: HealthCheckGate
@@ -309,16 +316,24 @@ export class RollbackExecutor {
     this.healthCheckGate = healthCheckGate;
 
     if (configRollback) {
-      this.configRollbackHandler = async (_targetId: string) =>
-        toRollbackResult(
-          await configRollback.restoreConfigSnapshot(this.currentProposalId, this.currentVariantId)
+      this.configRollbackHandler = async (_targetId: string, context?: RollbackExecutionContext) => {
+        if (!context) {
+          return toRollbackResult({ success: false, reason: 'missing_execution_context' });
+        }
+        return toRollbackResult(
+          await configRollback.restoreConfigSnapshot(context.proposalId, context.variantId)
         );
+      };
     }
     if (flagRollback) {
-      this.flagRollbackHandler = async (_targetId: string) =>
-        toRollbackResult(
-          await flagRollback.restoreFeatureFlagSnapshot(this.currentProposalId, this.currentVariantId)
+      this.flagRollbackHandler = async (_targetId: string, context?: RollbackExecutionContext) => {
+        if (!context) {
+          return toRollbackResult({ success: false, reason: 'missing_execution_context' });
+        }
+        return toRollbackResult(
+          await flagRollback.restoreFeatureFlagSnapshot(context.proposalId, context.variantId)
         );
+      };
     }
   }
 
@@ -341,9 +356,8 @@ export class RollbackExecutor {
     targets: RollbackTarget[]
   ): Promise<RollbackResult> {
     const startTime = Date.now();
-    this.executedSteps = [];
-    this.currentProposalId = proposalId;
-    this.currentVariantId = variantId;
+    const context: RollbackExecutionContext = { rollbackId, proposalId, variantId };
+    const executedSteps: RollbackStep[] = [];
     const healthChecks: HealthCheckResult[] = [];
     const stepStatuses: boolean[] = [];
 
@@ -354,10 +368,11 @@ export class RollbackExecutor {
     for (const target of targets) {
       const step = await this.executeRollbackStep(
         rollbackId,
-        target
+        target,
+        context
       );
 
-      this.executedSteps.push(step);
+      executedSteps.push(step);
       stepStatuses.push(step.success);
 
       // Health check
@@ -365,12 +380,14 @@ export class RollbackExecutor {
       healthChecks.push(health);
     }
 
+    this.executedSteps = executedSteps;
+
     // Topological order enforcement: config restore must precede flag
     // restore in the executed step sequence (Phase 7 composition, T7).
-    const configStepIndex = this.executedSteps.findIndex(
+    const configStepIndex = executedSteps.findIndex(
       s => targets.find(t => t.target_id === s.target_id)?.type === 'config'
     );
-    const flagStepIndex = this.executedSteps.findIndex(
+    const flagStepIndex = executedSteps.findIndex(
       s => targets.find(t => t.target_id === s.target_id)?.type === 'feature_flag'
     );
     if (configStepIndex !== -1 && flagStepIndex !== -1 && configStepIndex > flagStepIndex) {
@@ -391,7 +408,7 @@ export class RollbackExecutor {
     // Mandatory post-rollback health-check gate (Phase 7 composition, T7).
     // Only runs when a gate is injected; Phase 6-only usage is unaffected.
     if (this.healthCheckGate) {
-      const rollbackLog: HealthGateRollbackStep[] = this.executedSteps.map(step => ({
+      const rollbackLog: HealthGateRollbackStep[] = executedSteps.map(step => ({
         step_name: healthGateStepName(targets.find(t => t.target_id === step.target_id)?.type),
         executed_at: step.timestamp,
         success: step.success,
@@ -411,7 +428,7 @@ export class RollbackExecutor {
     return {
       rollback_id: rollbackId,
       overall_status: overallStatus,
-      steps_executed: this.executedSteps,
+      steps_executed: executedSteps,
       health_checks: healthChecks,
       rollback_time_ms: Date.now() - startTime,
       recommendation:
@@ -425,7 +442,8 @@ export class RollbackExecutor {
 
   private async executeRollbackStep(
     rollbackId: string,
-    target: RollbackTarget
+    target: RollbackTarget,
+    context: RollbackExecutionContext
   ): Promise<RollbackStep> {
     const stepId = `${rollbackId}:${target.target_id}`;
     let success = false;
@@ -455,7 +473,7 @@ export class RollbackExecutor {
           break;
 
         case 'config': {
-          const result = await this.configRollbackHandler(target.target_id);
+          const result = await this.configRollbackHandler(target.target_id, context);
           success = result.overall_status === 'success';
           if (!success) error = result.recommendation;
           afterState = { config_version: target.version_to_revert };
@@ -463,7 +481,7 @@ export class RollbackExecutor {
         }
 
         case 'feature_flag': {
-          const result = await this.flagRollbackHandler(target.target_id);
+          const result = await this.flagRollbackHandler(target.target_id, context);
           success = result.overall_status === 'success';
           if (!success) error = result.recommendation;
           afterState = { enabled: false };
