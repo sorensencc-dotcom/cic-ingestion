@@ -1,0 +1,212 @@
+.githooks/pre-commit.ps1
+  h_8285d1e5d54e81 27,49-82
+.gitignore
+  h_8285d1e5d54e81 39-64
+__tests__/governance/lifecycle-reconciliation.test.ts
+  h_8285d1e5d54e81 1-288
+__tests__/queue-dlq.test.ts
+  h_8285d1e5d54e81 1-380
+config/defaults.json
+  h_8285d1e5d54e81 12-36
+config/schema.json
+  h_8285d1e5d54e81 46-66
+dashboards/CostComputePanel.tsx
+  h_8285d1e5d54e81 70-73,77-80,84-85,87,89,95-98,102-103,107,114-116,124-126,135,149-150,163,167-168,181,187,190,195,200,207-208
+monitoring/collectors/firecracker-collector.ts
+  h_8285d1e5d54e81 1-17
+monitoring/collectors/onnx-collector.ts
+  h_8285d1e5d54e81 1-25
+monitoring/prometheus/cic-metrics-exporter.ts
+  h_8285d1e5d54e81 1-28
+monitoring/prometheus/sandbox-3-metrics.ts
+  h_8285d1e5d54e81 1-22
+postgres/phase4/017_canonical_governance_reconciliation.sql
+  h_8285d1e5d54e81 1-105
+scripts/install-git-hooks.mjs
+  h_8285d1e5d54e81 16-20,22-26,28-29
+scripts/shared-utils.js
+  h_8285d1e5d54e81 1-74
+src/adapters/cloudProviderAdapter.ts
+  h_8285d1e5d54e81 1-140
+src/aperture/__tests__/sandbox.test.ts
+  h_8285d1e5d54e81 1-364
+src/aperture/adapters/shell/ShellExecAdapter.ts
+  h_8285d1e5d54e81 1-108
+src/aperture/orchestrator/ExecutionOrchestrator.ts
+  h_8285d1e5d54e81 1-459
+src/aperture/policy/PolicyEngine.ts
+  h_8285d1e5d54e81 1-341
+src/aperture/registry/AdapterRegistry.ts
+  h_8285d1e5d54e81 1-419
+src/aperture/sandbox/SandboxRuntime.ts
+  h_8285d1e5d54e81 1-288
+src/aperture/types/index.ts
+  h_8285d1e5d54e81 1-268
+src/autonomy/AutonomyAPIServer.ts
+  h_8285d1e5d54e81 10,38,137
+src/autonomy/ExecutionPolicy.ts
+  h_8285d1e5d54e81 1-356
+src/autonomy/ExecutionPolicyInterceptor.AutoHealing.ts
+  h_8285d1e5d54e81 1-12,14-252,254-298
+src/autonomy/FireDrillManager.test.ts
+  h_8285d1e5d54e81 1-2,22
+src/autonomy/FireDrillManager.ts
+  h_8285d1e5d54e81 7-8,11-33,40,53-67,70,74-77,79-83,87-90,92-103,107-112,151-221
+src/autonomy/MultiWaveTelemetryStitcher.ts
+  h_8285d1e5d54e81 1-63,69-553
+src/autonomy/TaskMetadataStore.ts
+  h_8285d1e5d54e81 1-223
+src/autonomy/routes/__tests__/consoleMappers.test.ts
+  h_8285d1e5d54e81 13,16-23,107,115,117-118,141,155-156
+src/autonomy/routes/__tests__/firedrills-integration.test.ts
+  h_8285d1e5d54e81 3,12-13
+src/autonomy/routes/firedrills.ts
+  h_8285d1e5d54e81 1-166
+src/autonomy/routes/mappers/consoleMappers.ts
+  h_8285d1e5d54e81 1-198
+src/batch/driftBatcher.ts
+  h_8285d1e5d54e81 1-186
+src/config/ConfigLoader.ts
+  h_8285d1e5d54e81 1-95
+src/config/ConfigValidator.ts
+  h_8285d1e5d54e81 1-27
+src/config/cloudRoutingConfig.ts
+  h_8285d1e5d54e81 1-76
+src/config/index.ts
+  h_8285d1e5d54e81 1-18
+src/core/cloudModelSpecs.ts
+  h_8285d1e5d54e81 11,18-25
+src/core/maal/codesign/Proposal.ts
+  h_8285d1e5d54e81 1-62
+src/core/maal/codesign/ProposalValidationEngineImpl.ts
+  h_8285d1e5d54e81 1-207
+src/core/maal/support/Phase4Types.ts
+  h_8285d1e5d54e81 1-63
+src/core/modelRegistry.ts
+  h_8285d1e5d54e81 5,7-22,26-29,63-67,72
+src/core/modelRouter.ts
+  h_8285d1e5d54e81 13-14,52-53,143-193,202,219-225
+src/extractors/clientSessionExtractor.test.ts
+  h_8285d1e5d54e81 3,45-61
+src/extractors/clientSessionExtractor.ts
+  h_8285d1e5d54e81 1-47
+src/governance/canary-engine.ts
+  h_8285d1e5d54e81 1-120
+src/governance/cohort-promotion-engine.ts
+  h_8285d1e5d54e81 1-398
+src/governance/contracts.ts
+  h_8285d1e5d54e81 1-125
+src/governance/governance-engine.ts
+  h_8285d1e5d54e81 1-80
+src/governance/governance-log.ts
+  h_8285d1e5d54e81 1-150
+src/governance/index.ts
+  h_8285d1e5d54e81 1-14
+src/governance/multi-cohort-rollout-pipeline.ts
+  h_8285d1e5d54e81 1-563
+src/governance/promotion-engine.ts
+  h_8285d1e5d54e81 1-161
+src/governance/rollback-executor.ts
+  h_8285d1e5d54e81 1-550
+src/governance/snapshot-capture.ts
+  h_8285d1e5d54e81 1-141
+src/governance/snapshot-contract.ts
+  h_8285d1e5d54e81 1-59
+src/harness/snapshot-hash-verifier.ts
+  h_8285d1e5d54e81 1-186
+src/ingestion/daemon.ts
+  h_8285d1e5d54e81 1-7,9-254
+src/ingestion/dlqReplayer.ts
+  h_8285d1e5d54e81 1-175
+src/ingestion/ingestion-durability-gate.test.ts
+  h_8285d1e5d54e81 1-255
+src/ingestion/ingestion-wave-f-master-gate.test.ts
+  h_8285d1e5d54e81 2,5-72,74-410,412,414-416,418-422,424-443
+src/ingestion/ingestionManifest.test.ts
+  h_8285d1e5d54e81 1-365
+src/ingestion/ingestionManifest.ts
+  h_8285d1e5d54e81 1-182
+src/ingestion/jobs/docsManagerJob.ts
+  h_8285d1e5d54e81 1-469
+src/ingestion/operatorOverrides.json
+  h_8285d1e5d54e81 1-17
+src/ingestion/operatorOverrides.ts
+  h_8285d1e5d54e81 1-82
+src/ingestion/pruneManifest.test.ts
+  h_8285d1e5d54e81 1-261
+src/ingestion/pruneManifest.ts
+  h_8285d1e5d54e81 1-206
+src/ingestion/quarantineReview.test.ts
+  h_8285d1e5d54e81 1-155
+src/ingestion/quarantineReview.ts
+  h_8285d1e5d54e81 1-124
+src/ingestion/repairManifest.SixRules.test.ts
+  h_8285d1e5d54e81 1-250
+src/ingestion/repairManifest.test.ts
+  h_8285d1e5d54e81 1-204
+src/ingestion/repairManifest.ts
+  h_8285d1e5d54e81 1-183
+src/lib/log.ts
+  h_8285d1e5d54e81 1
+src/lib/logger.ts
+  h_8285d1e5d54e81 1
+src/lib/report/CicCostComputeReport.ts
+  h_8285d1e5d54e81 1-102
+src/lib/report/renderReportHtml.ts
+  h_8285d1e5d54e81 1-287
+src/lib/usage/UsageLedger.ts
+  h_8285d1e5d54e81 1-200
+src/metrics/NightlyMetricsPipeline.ts
+  h_8285d1e5d54e81 1-51
+src/orchestrator/BridgeOrchestrator.ts
+  h_8285d1e5d54e81 1-193
+src/prompt-cache/metrics/CacheMetricsExporter.ts
+  h_8285d1e5d54e81 1-71
+src/prompt-cache/router.ts
+  h_8285d1e5d54e81 1-57
+src/queue/dlq.ts
+  h_8285d1e5d54e81 1-129
+src/queue/producer.ts
+  h_8285d1e5d54e81 1-107
+src/rag/grok-rag-optimized.ts
+  h_8285d1e5d54e81 1-209
+src/rollback/config-rollback.ts
+  h_8285d1e5d54e81 1-107
+src/rollback/featureflag-rollback.ts
+  h_8285d1e5d54e81 1-123
+src/rollback/health-check-gate.ts
+  h_8285d1e5d54e81 1-184
+src/services/WarmPoolManager.ts
+  h_8285d1e5d54e81 1-358
+src/services/imageAnalysis/ImageAnalysisService.ts
+  h_8285d1e5d54e81 1-227
+src/services/imageAnalysis/router.ts
+  h_8285d1e5d54e81 1,27,59
+src/services/imageAnalysis/types.ts
+  h_8285d1e5d54e81 1-62
+src/services/torquequery/TorqueQueryClient.ts
+  h_8285d1e5d54e81 1-235
+src/utils/logger.ts
+  h_8285d1e5d54e81 1-92
+tools/_runtime.ts
+  h_8285d1e5d54e81 16-37
+tools/drift_auto_patcher.ts
+  h_8285d1e5d54e81 1-12
+tools/governance_surface_snapshotter.ts
+  h_8285d1e5d54e81 1-11
+tools/lineage_lock.ts
+  h_8285d1e5d54e81 1-16
+tools/repo_integrity_guard.ts
+  h_8285d1e5d54e81 3-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f5d7097f4e80a8673b0efbfde4f786f0012bfb19",
+  "prompts": {},
+  "humans": {
+    "h_8285d1e5d54e81": {
+      "author": "Soren <sorensencc@gmail.com>"
+    }
+  }
+}
