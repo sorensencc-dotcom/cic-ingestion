@@ -1,0 +1,14 @@
+src/services/imageAnalysis/ImageAnalysisService.ts
+  h_8285d1e5d54e81 26,79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "eff90fadc4fa17ab5a622b1751a0a8059032d469",
+  "prompts": {},
+  "humans": {
+    "h_8285d1e5d54e81": {
+      "author": "Soren <sorensencc@gmail.com>"
+    }
+  }
+}
