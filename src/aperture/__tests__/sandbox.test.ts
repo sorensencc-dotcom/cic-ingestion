@@ -67,11 +67,16 @@ describe('Phase A: Docker Sandbox Integration', () => {
 
       const originalTmpdir = process.env.TMPDIR;
 
-      await sandboxRuntime.execute(sandbox, async () => {
-        expect(process.env.TMPDIR).toBe(sandbox.tmpdir);
+      expect(sandbox.env?.TMPDIR).toBe(sandbox.tmpdir);
+      expect(sandbox.env?.TEMP).toBe(sandbox.tmpdir);
+      expect(sandbox.env?.TMP).toBe(sandbox.tmpdir);
+
+      await sandboxRuntime.execute(sandbox, async (scopedEnv) => {
+        expect(process.env.TMPDIR).toBe(originalTmpdir);
+        expect(scopedEnv?.TMPDIR).toBe(sandbox.tmpdir);
       });
 
-      // After execution, environment restored
+      // After execution, global environment remains untouched
       expect(process.env.TMPDIR).toBe(originalTmpdir);
     });
 
@@ -147,22 +152,22 @@ describe('Phase A: Docker Sandbox Integration', () => {
 
       let executedTmpdir: string | undefined;
 
-      await sandboxRuntime.execute(sandbox, async () => {
-        executedTmpdir = process.env.TMPDIR;
+      await sandboxRuntime.execute(sandbox, async (scopedEnv) => {
+        executedTmpdir = scopedEnv?.TMPDIR;
         return true;
       });
 
       expect(executedTmpdir).toBe(sandbox.tmpdir);
     });
 
-    it('should restore environment after execution', async () => {
+    it('should not mutate global process.env.TMPDIR during execution', async () => {
       const sandbox = await sandboxRuntime.create(createTestSandboxSpec('test-agent'));
 
       const originalTmpdir = process.env.TMPDIR;
 
-      await sandboxRuntime.execute(sandbox, async () => {
-        // Inside sandbox
-        expect(process.env.TMPDIR).toBe(sandbox.tmpdir);
+      await sandboxRuntime.execute(sandbox, async (scopedEnv) => {
+        expect(process.env.TMPDIR).toBe(originalTmpdir);
+        expect(scopedEnv?.TMPDIR).toBe(sandbox.tmpdir);
       });
 
       // After sandbox
@@ -238,8 +243,8 @@ describe('Phase A: Docker Sandbox Integration', () => {
 
       const results = await Promise.all(
         sandboxes.map((sandbox, idx) =>
-          sandboxRuntime.execute(sandbox, async () => {
-            return { index: idx, tmpdir: process.env.TMPDIR };
+          sandboxRuntime.execute(sandbox, async (scopedEnv) => {
+            return { index: idx, tmpdir: scopedEnv?.TMPDIR };
           })
         )
       );

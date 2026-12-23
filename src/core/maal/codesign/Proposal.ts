@@ -1,34 +1,62 @@
-export interface Proposal {
-  proposal_id: string;
-  submittedBy?: string;
-  deltas?: any[];
-  rationale?: string;
-}
+import { Proposal as CanonicalDSLProposal, ProposalDelta } from './ProposalTypes';
+
+/**
+ * Unified Proposal type: re-exports the canonical MAAL DSL Proposal
+ * while preserving optional `proposal_id` alias compatibility for legacy callers.
+ */
+export type Proposal = CanonicalDSLProposal & {
+  readonly proposal_id?: string;
+};
+
+export type { ProposalDelta } from './ProposalTypes';
 
 export class ProposalBuilder {
-  private proposal: Proposal = { proposal_id: '' };
+  private proposalId = '';
+  private submittedBy = 'system';
+  private deltas: ProposalDelta[] = [];
+  private rationale = '';
+  private submittedAt: number = Date.now();
+  private targetRegime?: string;
 
   withProposalId(id: string): this {
-    this.proposal.proposal_id = id;
+    this.proposalId = id;
     return this;
   }
 
   withSubmittedBy(author: string): this {
-    this.proposal.submittedBy = author;
+    this.submittedBy = author;
     return this;
   }
 
-  withDeltas(deltas: any[]): this {
-    this.proposal.deltas = deltas;
+  withDeltas(deltas: ProposalDelta[]): this {
+    this.deltas = deltas;
     return this;
   }
 
   withRationale(rationale: string): this {
-    this.proposal.rationale = rationale;
+    this.rationale = rationale;
+    return this;
+  }
+
+  withSubmittedAt(timestamp: number): this {
+    this.submittedAt = timestamp;
+    return this;
+  }
+
+  withTargetRegime(regime: string): this {
+    this.targetRegime = regime;
     return this;
   }
 
   build(): Proposal {
-    return this.proposal;
+    return {
+      proposalId: this.proposalId,
+      proposal_id: this.proposalId,
+      submittedBy: this.submittedBy,
+      deltas: this.deltas,
+      rationale: this.rationale,
+      submittedAt: this.submittedAt,
+      ...(this.targetRegime !== undefined ? { targetRegime: this.targetRegime } : {}),
+    };
   }
 }

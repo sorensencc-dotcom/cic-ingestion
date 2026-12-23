@@ -1,6 +1,8 @@
 import { Result } from './Result';
-import { Proposal } from '../codesign/Proposal';
+import { Proposal as CanonicalProposal } from '../codesign/Proposal';
 import { CanaryTelemetry } from '../canary/CanaryTelemetry';
+
+export type Phase4HookProposal = CanonicalProposal | { proposal_id: string; [key: string]: any };
 
 export interface ProposalAccepted {
   proposal_id: string;
@@ -53,9 +55,9 @@ export interface CanaryError {
 }
 
 export interface Phase4Hooks {
-  submitProposal(proposal: Proposal): Result<ProposalAccepted, ProposalError>;
-  validateProposal(proposal: Proposal): Result<ValidationPassed, ValidationError>;
-  governanceReview(proposal: Proposal): Result<GovernanceApproved, GovernanceRejected>;
-  executeCanary(proposal: Proposal): Result<CanaryTelemetry, CanaryError>;
+  submitProposal(proposal: Phase4HookProposal): Result<ProposalAccepted, ProposalError>;
+  validateProposal(proposal: Phase4HookProposal): Result<ValidationPassed, ValidationError>;
+  governanceReview(proposal: Phase4HookProposal): Result<GovernanceApproved, GovernanceRejected>;
+  executeCanary(proposal: Phase4HookProposal): Result<CanaryTelemetry, CanaryError>;
   promoteOrRollback(proposal_id: string, telemetry: CanaryTelemetry): Result<PromotionSuccess, RollbackApplied | RollbackError>;
 }

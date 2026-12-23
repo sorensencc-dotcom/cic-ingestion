@@ -12,6 +12,21 @@ import { ValidationUtils } from '../ValidationUtils';
 
 const execAsync = promisify(exec);
 
+const SAFE_ENV_WHITELIST = ['PATH', 'NODE_ENV', 'LOG_LEVEL', 'TZ', 'ComSpec', 'SystemRoot', 'PATHEXT'];
+
+function buildScopedFallbackEnv(tmpdir: string): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const key of SAFE_ENV_WHITELIST) {
+    if (process.env[key] !== undefined) {
+      env[key] = process.env[key] as string;
+    }
+  }
+  env.TMPDIR = tmpdir;
+  env.TEMP = tmpdir;
+  env.TMP = tmpdir;
+  return env;
+}
+
 export class ShellExecAdapter extends BaseAdapter {
   constructor() {
     const inputSchema: JSONSchema7 = {
@@ -62,9 +77,15 @@ export class ShellExecAdapter extends BaseAdapter {
       : command;
 
     try {
+      const scopedEnv = sandbox.env
+        ? { ...sandbox.env }
+        : buildScopedFallbackEnv(sandbox.tmpdir);
+
       const { stdout, stderr } = await execAsync(fullCommand, {
         timeout,
-        cwd: sandbox.tmpdir
+        cwd: sandbox.tmpdir,
+        env: scopedEnv,
+        windowsHide: true
       });
 
       return {

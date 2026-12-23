@@ -7,19 +7,13 @@
  * real Phase 5 snapshot store and Unleash SDK at Phase 7 wiring time (T7).
  */
 
-export interface FlagState {
-  name: string;
-  enabled: boolean;
-  strategies: Array<{ name: string; parameters?: Record<string, string> }>;
-  variants?: Array<{ name: string; weight: number }>;
-}
+import {
+  FlagState,
+  FeatureFlagSnapshot,
+  featureFlagSnapshotKey,
+} from '../governance/snapshot-contract';
 
-export interface FeatureFlagSnapshot {
-  proposalId: string;
-  variantId: string;
-  flags: Record<string, FlagState>;
-  timestamp: number;
-}
+export type { FlagState, FeatureFlagSnapshot };
 
 export interface HealthCheckResult {
   passed: boolean;
@@ -67,7 +61,7 @@ export class Phase7FeatureFlagRollback {
   ) {}
 
   private snapshotKey(proposalId: string, variantId: string): string {
-    return `proposal:${proposalId}:${variantId}:flags`;
+    return featureFlagSnapshotKey(proposalId, variantId);
   }
 
   async restoreFeatureFlagSnapshot(

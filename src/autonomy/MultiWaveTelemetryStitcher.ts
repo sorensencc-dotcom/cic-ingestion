@@ -56,6 +56,8 @@ export interface G1Telemetry {
   primitivesApplied: string[];
   successfulPrimitives: number;
   failedPrimitives: number;
+  primitiveOutcomes?: Record<string, boolean>;
+  primitiveSeveritiesAfter?: Record<string, number>;
   timestamp: number;
 }
 
@@ -335,27 +337,37 @@ export class MultiWaveTelemetryStitcher {
 
     if (!g1) return metrics;
 
-    // Build severity map: before healing (from G2), after healing (from later measurements)
     const severityBefore: Record<string, number> = {};
     if (g2) {
       for (const vector of g2.vectors) {
-        severityBefore[vector.failureMode] = vector.severity;
+        if (Array.isArray(vector.recommendedPrimitives)) {
+          for (const recPrimitive of vector.recommendedPrimitives) {
+            severityBefore[recPrimitive] = Math.max(severityBefore[recPrimitive] ?? 0, vector.severity);
+          }
+        }
+        if (vector.failureMode) {
+          severityBefore[vector.failureMode] = Math.max(severityBefore[vector.failureMode] ?? 0, vector.severity);
+        }
       }
     }
 
-    // Calculate overall success rate
-    const totalPrimitives = g1.successfulPrimitives + g1.failedPrimitives;
-    const successProbability = totalPrimitives > 0 ? g1.successfulPrimitives / totalPrimitives : 0;
+    const postG1Drifts = driftProgression.filter((d) => d.detectedAt > g1.timestamp);
+    const postG1Severity = postG1Drifts.length > 0 ? Math.max(...postG1Drifts.map((d) => d.severity)) : null;
 
-    for (const primitive of g1.primitivesApplied) {
-      // Distribute success status across primitives proportionally
-      const successCount = Math.round(g1.primitivesApplied.length * successProbability);
-      const primitiveIndex = g1.primitivesApplied.indexOf(primitive);
-      const successful = primitiveIndex < successCount;
+    for (let i = 0; i < g1.primitivesApplied.length; i++) {
+      const primitive = g1.primitivesApplied[i];
+      const explicitOutcome = g1.primitiveOutcomes?.[primitive];
+      const successful = explicitOutcome !== undefined ? explicitOutcome : i < g1.successfulPrimitives;
 
-      const severityBef = severityBefore[primitive] || 0.5;
-      const severityAft = successful ? severityBef * 0.6 : severityBef; // 40% improvement if successful
-      const improvement = ((severityBef - severityAft) / (severityBef || 1)) * 100;
+      const severityBef = severityBefore[primitive] ?? 0;
+      const explicitAfter = g1.primitiveSeveritiesAfter?.[primitive];
+      const severityAft =
+        explicitAfter !== undefined
+          ? explicitAfter
+          : successful
+            ? (postG1Severity ?? 0)
+            : severityBef;
+      const improvement = severityBef > 0 ? ((severityBef - severityAft) / severityBef) * 100 : 0;
 
       metrics.push({
         primitive,
@@ -366,7 +378,6 @@ export class MultiWaveTelemetryStitcher {
         improvementPercent: improvement,
       });
     }
-
     return metrics;
   }
 

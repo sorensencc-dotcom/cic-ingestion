@@ -23,6 +23,8 @@ export interface AnalysisMetadata {
   visionApiUsed: boolean;
   latencyMs: number;
   apiProvider: string; // 'google_vision' or fallback name
+  degraded?: boolean;
+  error?: string;
 }
 
 export interface AnalyzeImageResponse {
@@ -50,6 +52,8 @@ export interface OcrMetadata {
   size: number;
   processedAt: string;
   latencyMs: number;
+  degraded?: boolean;
+  error?: string;
 }
 
 export interface OcrResponse {

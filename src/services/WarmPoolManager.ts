@@ -33,6 +33,134 @@ export interface ExecutorPoolStats {
   containerHitRate: number;
 }
 
+export interface ToolCapabilityMetadata {
+  toolId: string;
+  trusted: boolean;
+  fastPathEligible: boolean;
+  capabilities: string[];
+}
+
+export const DEFAULT_TOOL_CAPABILITIES: ToolCapabilityMetadata[] = [
+  { toolId: 'read', trusted: true, fastPathEligible: true, capabilities: ['fs:read'] },
+  { toolId: 'write', trusted: true, fastPathEligible: true, capabilities: ['fs:write'] },
+  { toolId: 'grep', trusted: true, fastPathEligible: true, capabilities: ['fs:search'] },
+  { toolId: 'execute_bash', trusted: true, fastPathEligible: true, capabilities: ['shell:exec'] },
+];
+
+export interface ExecutorPoolOptions {
+  maxPoolSize?: number;
+  containerTtlMs?: number;
+  toolCapabilities?: ToolCapabilityMetadata[];
+}
+
+/**
+ * Manages warm container executors and explicit tool capability/trust metadata,
+ * separate from AdapterInput hydration caching.
+ */
+export class ExecutorPoolManager {
+  private executorPool = new Map<string, WarmExecutorContainer>();
+  private executorStats = {
+    totalStartupTime: 0,
+    totalStartups: 0,
+    containerReuseCount: 0,
+  };
+  private readonly warmPoolSize: number;
+  private readonly containerTtlMs: number;
+  private toolCapabilities = new Map<string, ToolCapabilityMetadata>();
+
+  constructor(options: ExecutorPoolOptions = {}) {
+    this.warmPoolSize = options.maxPoolSize ?? 5;
+    this.containerTtlMs = options.containerTtlMs ?? 600000;
+    const initialCapabilities = options.toolCapabilities ?? DEFAULT_TOOL_CAPABILITIES;
+    for (const meta of initialCapabilities) {
+      this.toolCapabilities.set(meta.toolId, meta);
+    }
+  }
+
+  registerToolCapability(metadata: ToolCapabilityMetadata): void {
+    this.toolCapabilities.set(metadata.toolId, metadata);
+  }
+
+  getToolCapability(toolId: string): ToolCapabilityMetadata | null {
+    return this.toolCapabilities.get(toolId) ?? null;
+  }
+
+  getWarmExecutor(toolId: string): WarmExecutorContainer {
+    const now = Date.now();
+
+    for (const [, container] of this.executorPool) {
+      if (container.toolId === toolId && container.isHealthy) {
+        container.lastUsed = now;
+        container.execCount++;
+        this.executorStats.containerReuseCount++;
+        return container;
+      }
+    }
+
+    const newContainer: WarmExecutorContainer = {
+      id: `executor-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      toolId,
+      startedAt: now,
+      lastUsed: now,
+      isHealthy: true,
+      execCount: 1,
+    };
+
+    if (this.executorPool.size < this.warmPoolSize) {
+      this.executorPool.set(newContainer.id, newContainer);
+    }
+
+    return newContainer;
+  }
+
+  isTrustedTool(toolId: string, requiredCapability?: string): boolean {
+    const meta = this.toolCapabilities.get(toolId);
+    if (!meta || !meta.trusted || !meta.fastPathEligible) {
+      return false;
+    }
+    if (requiredCapability) {
+      return meta.capabilities.includes(requiredCapability);
+    }
+    return true;
+  }
+
+  recordExecutorStartup(_toolId: string, startupTime: number): void {
+    this.executorStats.totalStartupTime += startupTime;
+    this.executorStats.totalStartups++;
+  }
+
+  getExecutorPoolStats(): ExecutorPoolStats {
+    const healthyContainers = Array.from(this.executorPool.values()).filter(c => c.isHealthy).length;
+    const avgStartupTime = this.executorStats.totalStartups > 0
+      ? this.executorStats.totalStartupTime / this.executorStats.totalStartups
+      : 0;
+
+    return {
+      totalContainers: this.executorPool.size,
+      activeContainers: healthyContainers,
+      avgStartupTime,
+      containerHitRate: this.executorStats.totalStartups > 0
+        ? this.executorStats.containerReuseCount / (this.executorStats.containerReuseCount + this.executorStats.totalStartups)
+        : 0,
+    };
+  }
+
+  cleanupExpired(now: number = Date.now()): number {
+    let evicted = 0;
+    for (const [id, container] of this.executorPool) {
+      if (now - container.lastUsed > this.containerTtlMs) {
+        this.executorPool.delete(id);
+        evicted++;
+      }
+    }
+    return evicted;
+  }
+
+  clear(): void {
+    this.executorPool.clear();
+  }
+}
+
 export class WarmPoolManager {
   private pool = new Map<string, WarmPoolEntry>();
   private stats = {
@@ -41,25 +169,21 @@ export class WarmPoolManager {
     evictions: 0,
   };
 
-  // Phase 5: Execution orchestrator warm pool
-  private executorPool = new Map<string, WarmExecutorContainer>();
-  private executorStats = {
-    totalStartupTime: 0,
-    totalStartups: 0,
-    containerReuseCount: 0,
-  };
-  private readonly WARM_POOL_SIZE = 5; // Maintain 5 warm containers
-  private readonly CONTAINER_TTL = 600000; // 10 minutes
-  private readonly TRUSTED_TOOLS = new Set(['read', 'write', 'grep', 'execute_bash']); // Fast-path eligible
+  private executorPoolManager: ExecutorPoolManager;
 
   private defaultTTL: number;
   private maxPoolSize: number;
   private cleanupInterval: NodeJS.Timeout | null = null;
 
-  constructor(ttl = 3600000, maxSize = 1000) {
+  constructor(ttl = 3600000, maxSize = 1000, executorOptions?: ExecutorPoolOptions) {
     this.defaultTTL = ttl;
     this.maxPoolSize = maxSize;
+    this.executorPoolManager = new ExecutorPoolManager(executorOptions);
     this.startCleanupInterval();
+  }
+
+  getExecutorPoolManager(): ExecutorPoolManager {
+    return this.executorPoolManager;
   }
 
   async hydrate(input: AdapterInput): Promise<AdapterInput & { warm: boolean; hydration: HydrationState }> {
@@ -112,74 +236,38 @@ export class WarmPoolManager {
   }
 
   /**
-   * Phase 5: Get warm executor container for tool.
-   * Reuse from pool if available, otherwise create new (cold start 1500ms → warm 200ms).
+   * Phase 5: Get warm executor container for tool (delegated to ExecutorPoolManager).
    */
   getWarmExecutor(toolId: string): WarmExecutorContainer {
-    const now = Date.now();
-
-    // Check for available warm container for this tool
-    for (const [, container] of this.executorPool) {
-      if (container.toolId === toolId && container.isHealthy) {
-        // Reuse warm container
-        container.lastUsed = now;
-        container.execCount++;
-        this.executorStats.containerReuseCount++;
-        return container;
-      }
-    }
-
-    // No warm container: create new (cold start)
-    const newContainer: WarmExecutorContainer = {
-      id: `executor-${Date.now()}-${Math.random()}`,
-      toolId,
-      startedAt: now,
-      lastUsed: now,
-      isHealthy: true,
-      execCount: 1,
-    };
-
-    // Add to pool if space available
-    if (this.executorPool.size < this.WARM_POOL_SIZE) {
-      this.executorPool.set(newContainer.id, newContainer);
-    }
-
-    return newContainer;
+    return this.executorPoolManager.getWarmExecutor(toolId);
   }
 
   /**
-   * Check if tool is eligible for fast-path (trusted tools only).
-   * Fast-path skips full initialization, uses direct invocation.
+   * Check if tool is eligible for fast-path via explicit capability/trust metadata.
    */
-  isTrustedTool(toolId: string): boolean {
-    return this.TRUSTED_TOOLS.has(toolId);
+  isTrustedTool(toolId: string, requiredCapability?: string): boolean {
+    return this.executorPoolManager.isTrustedTool(toolId, requiredCapability);
+  }
+
+  /**
+   * Register or update capability/trust metadata for a tool.
+   */
+  registerToolCapability(metadata: ToolCapabilityMetadata): void {
+    this.executorPoolManager.registerToolCapability(metadata);
   }
 
   /**
    * Record executor startup time for warm pool optimization.
    */
   recordExecutorStartup(toolId: string, startupTime: number): void {
-    this.executorStats.totalStartupTime += startupTime;
-    this.executorStats.totalStartups++;
+    this.executorPoolManager.recordExecutorStartup(toolId, startupTime);
   }
 
   /**
    * Get executor pool statistics.
    */
   getExecutorPoolStats(): ExecutorPoolStats {
-    const healthyContainers = Array.from(this.executorPool.values()).filter(c => c.isHealthy).length;
-    const avgStartupTime = this.executorStats.totalStartups > 0
-      ? this.executorStats.totalStartupTime / this.executorStats.totalStartups
-      : 0;
-
-    return {
-      totalContainers: this.executorPool.size,
-      activeContainers: healthyContainers,
-      avgStartupTime,
-      containerHitRate: this.executorStats.totalStartups > 0
-        ? this.executorStats.containerReuseCount / (this.executorStats.containerReuseCount + this.executorStats.totalStartups)
-        : 0,
-    };
+    return this.executorPoolManager.getExecutorPoolStats();
   }
 
   private async buildWarmState(input: AdapterInput): Promise<any> {
@@ -253,17 +341,11 @@ export class WarmPoolManager {
       }
 
       // Clean executor pool (Phase 5)
-      for (const [id, container] of this.executorPool) {
-        if (now - container.lastUsed > this.CONTAINER_TTL) {
-          this.executorPool.delete(id);
-          evicted++;
-        }
-      }
+      evicted += this.executorPoolManager.cleanupExpired(now);
 
       this.stats.evictions += evicted;
     }, 60000); // cleanup every minute
-    // A background sweep must not keep the process (or Jest) alive.
-    this.cleanupInterval.unref();
+    this.cleanupInterval.unref?.();
   }
 
   destroy(): void {

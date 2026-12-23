@@ -10,10 +10,17 @@ import {
 describe('consoleMappers', () => {
   describe('mapTorqueHealthToConsole', () => {
     it('should map healthy status to green', () => {
-      const res = mapTorqueHealthToConsole({ status: 'healthy', services: [{ name: 's1', status: 'ok' }] });
+      const res = mapTorqueHealthToConsole({ status: 'healthy', uptime: 99.9, services: [{ name: 's1', status: 'ok' }] });
       expect(res.status).toBe('green');
       expect(res.lastErrorAt).toBeNull();
-      expect(typeof res.uptimePercent).toBe('number');
+      expect(res.uptimePercent).toBe(99.9);
+      expect(res.activeServices).toBe(1);
+    });
+
+    it('should return null uptimePercent when uptime is unavailable', () => {
+      const res = mapTorqueHealthToConsole({ status: 'healthy' });
+      expect(res.uptimePercent).toBeNull();
+      expect(res.activeServices).toBe(0);
     });
 
     it('should map degraded status to yellow and down to red with error timestamp', () => {
@@ -97,7 +104,7 @@ describe('consoleMappers', () => {
         id: 'u123',
         name: 'Alice',
         email: 'alice@example.com',
-        role: 'Operator',
+        role: null,
       });
       expect(result.permissions).toEqual([{ name: 'read', granted: true }]);
       expect(result.activityLog).toEqual([
@@ -105,10 +112,10 @@ describe('consoleMappers', () => {
       ]);
     });
 
-    it('should provide fallbacks when input fields are empty', () => {
+    it('should return explicit null/empty state when input fields are missing', () => {
       const result = mapTorqueWorkspaceToConsole({});
-      expect(result.user.id).toBe('user-001');
-      expect(result.permissions).toHaveLength(3);
+      expect(result.user).toEqual({ id: null, name: null, email: null, role: null });
+      expect(result.permissions).toEqual([]);
       expect(result.activityLog).toEqual([]);
     });
   });
@@ -131,7 +138,7 @@ describe('consoleMappers', () => {
   });
 
   describe('mapTorqueAgentDetailToConsole', () => {
-    it('should map agent detail object with default structures', () => {
+    it('should map agent detail object without fabricated metrics', () => {
       const input = {
         id: 'ag-detail-1',
         name: 'Grok-Agent',
@@ -145,8 +152,8 @@ describe('consoleMappers', () => {
       expect(result.metadata.name).toBe('Grok-Agent');
       expect(result.metadata.version).toBe('2.0.0');
       expect(result.metadata.capabilities).toEqual(['code', 'search']);
-      expect(result.costTimeline).toHaveLength(20);
-      expect(result.heartbeat.health).toBe('online');
+      expect(result.costTimeline).toEqual([]);
+      expect(result.heartbeat).toBeNull();
     });
   });
 });

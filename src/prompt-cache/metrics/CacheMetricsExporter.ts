@@ -3,13 +3,10 @@
  * Exports cache metrics in JSON and Prometheus formats
  */
 
-export interface CacheSummary {
-  eligible_docs: number;
-  overall_hit_rate_percent: number;
-  total_cache_hits: number;
-  total_cache_misses: number;
-  total_cache_read_tokens_saved: number;
-}
+import { DEFAULT_CACHE_CONFIG, type PricingTiers } from '../config/CacheConfig';
+import type { CacheSummary } from '../router';
+
+export type { CacheSummary };
 
 export interface JSONMetrics {
   eligible_docs: number;
@@ -21,8 +18,12 @@ export interface JSONMetrics {
 }
 
 export class CacheMetricsExporter {
-  static exportJSON(summary: CacheSummary): JSONMetrics {
-    const weeklySavings = (summary.total_cache_read_tokens_saved / 1_000_000) * 0.3;
+  static exportJSON(
+    summary: CacheSummary,
+    pricingTiers: PricingTiers = DEFAULT_CACHE_CONFIG.pricingTiers
+  ): JSONMetrics {
+    const weeklySavings =
+      (summary.total_cache_read_tokens_saved / 1_000_000) * pricingTiers.cacheReadCost;
 
     return {
       eligible_docs: summary.eligible_docs,
@@ -34,8 +35,12 @@ export class CacheMetricsExporter {
     };
   }
 
-  static exportPrometheus(summary: CacheSummary): string {
-    const weeklySavings = (summary.total_cache_read_tokens_saved / 1_000_000) * 0.3;
+  static exportPrometheus(
+    summary: CacheSummary,
+    pricingTiers: PricingTiers = DEFAULT_CACHE_CONFIG.pricingTiers
+  ): string {
+    const weeklySavings =
+      (summary.total_cache_read_tokens_saved / 1_000_000) * pricingTiers.cacheReadCost;
 
     return `
 # HELP cic_cache_eligible_docs Number of eligible documents

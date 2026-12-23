@@ -25,7 +25,7 @@ interface DlqEntry {
 const DLQ_DIR = path.join(process.cwd(), "cic-ingestion", "dlq");
 const DLQ_PATH = path.join(DLQ_DIR, "failed-jobs.log");
 const RECOVERED_PATH = path.join(DLQ_DIR, "dlq-recovered.log");
-const EXTRACTOR_MD = path.join(process.cwd(), "cic-ingestion", "EXTRACTOR.md");
+const DLQ_LESSONS_PATH = path.join(DLQ_DIR, "dlq-lessons.log");
 
 const MAX_DLQ_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 const MAX_DLQ_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -82,18 +82,18 @@ function appendRecovered(dlqEntry: DlqEntry): void {
 
 function appendLesson(reasonCode: VerifyReasonCode, pattern: string): void {
   try {
-    fs.mkdirSync(path.dirname(EXTRACTOR_MD), { recursive: true });
+    fs.mkdirSync(path.dirname(DLQ_LESSONS_PATH), { recursive: true });
 
     const heading = `## ${formatDate(new Date())} — ${reasonCode}: ${pattern}`;
     const entry = `${heading}\n**Fix:** [Operator to investigate and document fix]\n**Why:** DLQ replay reached replayCount >= 2\n\n`;
 
-    if (fs.existsSync(EXTRACTOR_MD)) {
-      const content = fs.readFileSync(EXTRACTOR_MD, "utf8");
+    if (fs.existsSync(DLQ_LESSONS_PATH)) {
+      const content = fs.readFileSync(DLQ_LESSONS_PATH, "utf8");
       if (!content.includes(heading)) {
-        fs.appendFileSync(EXTRACTOR_MD, entry, "utf8");
+        fs.appendFileSync(DLQ_LESSONS_PATH, entry, "utf8");
       }
     } else {
-      fs.writeFileSync(EXTRACTOR_MD, entry, "utf8");
+      fs.writeFileSync(DLQ_LESSONS_PATH, entry, "utf8");
     }
   } catch (err: any) {
     console.error("[DLQ] Failed to append lesson:", err.message);

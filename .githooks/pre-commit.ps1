@@ -24,6 +24,7 @@ $allowedPatterns = @(
   "^cic-os/src/core/(ledger|maal)/",
   "^cic-ingestion/src/orchestrator/",
   "^postgres/ledgers/",
+  "^postgres/phase4/",
   "^\.githooks/pre-commit(\.ps1)?$",
   "^scripts/agent-worktree\.ps1$",
   "^scripts/test-agent-worktree\.ps1$"
@@ -40,6 +41,40 @@ foreach ($file in $stagedFiles) {
     }
     if (-not $isAllowed) {
       Write-Host "❌ Commit blocked: File not in Phase 1 contract: $file"
+      exit 1
+    }
+  }
+}
+
+# Runtime-state guard (allow D deletions so git rm --cached untracking commits pass)
+$runtimePatterns = @(
+  '(^|/)\.ijfw/',
+  '(^|/)\.kb_cache/',
+  '(^|/)_kb-sync-staging/',
+  '(^|/)_status-feed/',
+  '(^|/)\.runtime/',
+  '(^|/)\.sync-status\.json$',
+  '(^|/)\.wiki-sync-status\.json$',
+  '(^|/)\.wiki-sync-receipt\.json$',
+  '(^|/)\.autoheal-receipt\.json$',
+  '(^|/)\.repair-manifest\.json$',
+  '(^|/)\.autoheal-report\.json$',
+  '(^|/)\.drift-report\.json$',
+  '(^|/)\.validation-report\.json$',
+  '(^|/)\.pipeline-state\.json$',
+  '(^|/)\.nightly-dag-state\.json$',
+  '(^|/)drift-triage-report\.json$',
+  '(^|/)cic-usage-ledger\.json$',
+  '(^|/)ingestionManifest\.backup\.jsonl$',
+  '(^|/)docs_manager_state\.json$',
+  '\.(log|bak|lock)$',
+  '(^|/)test-output\.txt$',
+  '(^|/)verify/[^/]+/states/'
+)
+foreach ($file in $stagedFiles) {
+  foreach ($rx in $runtimePatterns) {
+    if ($file -match $rx) {
+      Write-Host "❌ Commit blocked: runtime/generated artifact staged ($file matches $rx). Untrack or move to .gitignore."
       exit 1
     }
   }

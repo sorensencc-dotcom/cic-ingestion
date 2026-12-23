@@ -1,5 +1,11 @@
 import { Proposal } from './proposal-validator';
 import { CanaryMetrics, CanaryResult } from './canary-engine';
+import {
+  LegacyPromotionDecisionStatus,
+  PromotionAction,
+  normalizeCanaryDecision,
+  toLegacyPromotionDecision,
+} from './contracts';
 
 /**
  * Phase 4 Promotion Decision Record
@@ -7,7 +13,7 @@ import { CanaryMetrics, CanaryResult } from './canary-engine';
  */
 export interface PromotionRecord {
   proposal_id: string;
-  decision: 'promote' | 'rollback' | 'hold';
+  decision: PromotionAction;
   phase_next: number;
   recorded_at: Date;
 }
@@ -17,9 +23,13 @@ export interface PromotionRecord {
  */
 export interface PromotionDecision {
   proposal_id: string;
-  decision: 'promoted' | 'rolled_back' | 'held';
+  decision: LegacyPromotionDecisionStatus;
   reason: string;
   executed_at: string;
+}
+
+function isCanaryResult(result: CanaryMetrics | CanaryResult): result is CanaryResult {
+  return 'metrics' in result && typeof result.metrics === 'object' && result.metrics !== null;
 }
 
 /**
@@ -29,8 +39,8 @@ export interface PromotionDecision {
 export class PromotionEngine {
   /**
    * Apply heal thresholds to make a promotion decision
-   * Promote: error_rate < 2% AND cost_delta < 0.2%
-   * Rollback: error_rate >= 5% OR cost_delta >= 0.5%
+   * Promote: error_rate < 2% AND cost_delta < 0.2% AND latency within threshold
+   * Rollback: error_rate >= 5% OR cost_delta >= 0.5% OR latency exceeds rollback threshold
    * Hold: else (metrics ambiguous)
    */
   decide(result: CanaryMetrics | CanaryResult): PromotionRecord {
@@ -46,34 +56,45 @@ export class PromotionEngine {
   }
 
   /**
-   * Evaluate canary metrics against heal thresholds
+   * Evaluate canary metrics against heal thresholds.
+   * Distinguishes absolute `latency_p99_ms` (CanaryResult) from `latency_delta` (CanaryMetrics).
    */
-  private evaluateMetrics(result: CanaryMetrics | CanaryResult): 'promote' | 'rollback' | 'hold' {
+  private evaluateMetrics(result: CanaryMetrics | CanaryResult): PromotionAction {
     const errorRateThresholdPromote = 0.02; // 2%
     const errorRateThresholdRollback = 0.05; // 5%
     const costDeltaThresholdPromote = 0.002; // 0.2%
     const costDeltaThresholdRollback = 0.005; // 0.5%
-    const latencyDeltaThresholdPromote = 100; // ms
-    const latencyDeltaThresholdRollback = 500; // ms
 
-    // Support both old flat and new nested metric structures
-    let errorRate: number;
-    let costDelta: number;
-    let latencyDelta: number;
+    if (isCanaryResult(result)) {
+      const { error_rate: errorRate, cost_delta: costDelta, latency_p99_ms: latencyP99Ms } = result.metrics;
+      const latencyP99ThresholdPromote = 500; // ms absolute p99
+      const latencyP99ThresholdRollback = 1000; // ms absolute p99
 
-    if ('metrics' in result && typeof result.metrics === 'object') {
-      // New CanaryResult structure with nested metrics
-      errorRate = result.metrics.error_rate;
-      costDelta = result.metrics.cost_delta;
-      latencyDelta = result.metrics.latency_p99_ms;
-    } else {
-      // Old CanaryMetrics structure with flat fields
-      errorRate = (result as any).error_rate;
-      costDelta = (result as any).cost_delta;
-      latencyDelta = (result as any).latency_delta;
+      if (
+        errorRate >= errorRateThresholdRollback ||
+        costDelta >= costDeltaThresholdRollback ||
+        latencyP99Ms >= latencyP99ThresholdRollback
+      ) {
+        return 'rollback';
+      }
+
+      if (
+        errorRate < errorRateThresholdPromote &&
+        costDelta < costDeltaThresholdPromote &&
+        latencyP99Ms < latencyP99ThresholdPromote
+      ) {
+        return 'promote';
+      }
+
+      return 'hold';
     }
 
-    // Check rollback conditions (fail-fast)
+    const errorRate = result.error_rate;
+    const costDelta = result.cost_delta;
+    const latencyDelta = result.latency_delta;
+    const latencyDeltaThresholdPromote = 100; // ms delta
+    const latencyDeltaThresholdRollback = 500; // ms delta
+
     if (
       errorRate >= errorRateThresholdRollback ||
       costDelta >= costDeltaThresholdRollback ||
@@ -82,7 +103,6 @@ export class PromotionEngine {
       return 'rollback';
     }
 
-    // Check promote conditions (all must pass)
     if (
       errorRate < errorRateThresholdPromote &&
       costDelta < costDeltaThresholdPromote &&
@@ -91,14 +111,13 @@ export class PromotionEngine {
       return 'promote';
     }
 
-    // Otherwise hold (metrics ambiguous)
     return 'hold';
   }
 
   /**
    * Map decision to next phase
    */
-  private getNextPhase(decision: 'promote' | 'rollback' | 'hold'): number {
+  private getNextPhase(decision: PromotionAction): number {
     if (decision === 'promote') {
       return 5; // Advance to phase 5
     }
@@ -113,37 +132,28 @@ export class PromotionEngine {
     proposal: Proposal,
     canaryMetrics: CanaryMetrics | CanaryResult
   ): PromotionDecision {
-    let decision: 'promoted' | 'rolled_back' | 'held' = 'held';
+    let action: PromotionAction = 'hold';
     let reason = '';
 
-    // Get decision and error_rate from either old or new structure
-    let decisionValue: string;
-    let errorRate: number;
+    const decisionValue = canaryMetrics.decision;
+    const errorRate = isCanaryResult(canaryMetrics)
+      ? canaryMetrics.metrics.error_rate
+      : canaryMetrics.error_rate;
 
-    if ('metrics' in canaryMetrics && typeof canaryMetrics.metrics === 'object') {
-      // New CanaryResult structure
-      decisionValue = canaryMetrics.decision;
-      errorRate = canaryMetrics.metrics.error_rate;
-    } else {
-      // Old CanaryMetrics structure
-      decisionValue = (canaryMetrics as any).decision;
-      errorRate = (canaryMetrics as any).error_rate;
-    }
-
-    if (decisionValue === 'promote') {
-      decision = 'promoted';
+    if (normalizeCanaryDecision(decisionValue) === 'promote') {
+      action = 'promote';
       reason = 'Canary metrics passed threshold';
     } else if (errorRate > 0.05) {
-      decision = 'rolled_back';
+      action = 'rollback';
       reason = 'Error rate exceeded threshold';
     } else {
-      decision = 'held';
+      action = 'hold';
       reason = 'Awaiting next canary observation';
     }
 
     return {
       proposal_id: proposal.proposal_id,
-      decision,
+      decision: toLegacyPromotionDecision(action),
       reason,
       executed_at: new Date().toISOString(),
     };

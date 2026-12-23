@@ -36,6 +36,32 @@ __pycache__/
 .validation-report.json
 .worktrees/
 
+# Runtime receipts, locks, caches, logs, and session state (git-runtime-hygiene)
+**/.ijfw/**
+**/.kb_cache/**
+**/_kb-sync-staging/**
+**/_status-feed/**
+**/.runtime/**
+**/.sync-status.json
+**/.wiki-sync-status.json
+**/.wiki-sync-receipt.json
+**/.autoheal-receipt.json
+**/.repair-manifest.json
+**/.autoheal-report.json
+**/.drift-report.json
+**/.validation-report.json
+**/.pipeline-state.json
+**/.nightly-dag-state.json
+**/drift-triage-report.json
+**/cic-usage-ledger.json
+**/ingestionManifest.backup.jsonl
+**/docs_manager_state.json
+**/*.log
+**/*.bak
+**/*.lock
+**/test-output.txt
+**/verify/*/states/
+
 # graft's local graph cache — regenerable, not committed (run `graft build`).
 graft/
 

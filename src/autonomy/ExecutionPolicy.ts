@@ -24,6 +24,9 @@ export enum ExecutionMode {
 
   /** Service/daemon: pre-approved trusted pattern set */
   MAINTENANCE = 'MAINTENANCE',
+
+  /** Auto-healing enforced mode: strict instinct & drift-remediation constraints */
+  INSTINCT_ENFORCED = 'INSTINCT_ENFORCED',
 }
 
 /**
@@ -183,6 +186,23 @@ export class ExecutionPolicyEngine {
           'Bash',
         ],
         denied: ['Agent(*)', 'AskUserQuestion'],
+        requirePreapproval: true,
+      },
+    ],
+    [
+      ExecutionMode.INSTINCT_ENFORCED,
+      {
+        allowed: [
+          'Bash(npm test*)',
+          'Bash(git status)',
+          'Bash(git diff*)',
+          'Read',
+          'Grep',
+          'Glob',
+          'Edit',
+          'Write',
+        ],
+        denied: ['Agent(*)', 'AskUserQuestion', 'ScheduleWakeup'],
         requirePreapproval: true,
       },
     ],

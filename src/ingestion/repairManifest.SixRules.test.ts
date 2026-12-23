@@ -3,17 +3,32 @@
  */
 
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { RepairManifestSixRules, RepairAcceptanceCriteria } from './repairManifest.SixRules.ts';
 import { recordIngestion } from './ingestionManifest.ts';
 
-const MANIFEST_DIR = path.join(__dirname, '..', '..');
+const MANIFEST_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'cic-six-rules-'));
 const MANIFEST_PATH = path.join(MANIFEST_DIR, 'ingestionManifest.jsonl');
 const MANIFEST_BACKUP = path.join(MANIFEST_DIR, 'ingestionManifest.backup.jsonl');
 const LOCK_PATH = path.join(MANIFEST_DIR, 'ingestionManifest.lock');
 
 describe('RepairManifestSixRules', () => {
   let wrapper: RepairManifestSixRules;
+  const prevManifestDir = process.env.CIC_MANIFEST_DIR;
+
+  beforeAll(() => {
+    process.env.CIC_MANIFEST_DIR = MANIFEST_DIR;
+  });
+
+  afterAll(() => {
+    if (prevManifestDir === undefined) {
+      delete process.env.CIC_MANIFEST_DIR;
+    } else {
+      process.env.CIC_MANIFEST_DIR = prevManifestDir;
+    }
+    fs.rmSync(MANIFEST_DIR, { recursive: true, force: true });
+  });
 
   beforeEach(() => {
     wrapper = new RepairManifestSixRules();

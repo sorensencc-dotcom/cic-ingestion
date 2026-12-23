@@ -12,9 +12,22 @@ export class NightlyMetricsPipeline {
 
     const metrics = await this.engine.computeNightlyMetrics();
 
-    if (!metrics.vr || !metrics.rsi || !metrics.css || !metrics.id || !metrics.grs) {
-      console.warn(`[Phase6] Incomplete metrics for day ${day}, skipping ingestion`);
+    const missing: string[] = [];
+    if (!metrics.vr) missing.push('vr');
+    if (!metrics.rsi) missing.push('rsi');
+    if (!metrics.css) missing.push('css');
+    if (!metrics.id) missing.push('id');
+    if (!metrics.grs) missing.push('grs');
+
+    if (missing.length === 5) {
+      console.warn(`[Phase6] All nightly metrics unavailable for day ${day}, skipping ingestion`);
       return;
+    }
+
+    if (missing.length > 0) {
+      console.warn(
+        `[Phase6] Partial nightly metrics for day ${day} (missing: ${missing.join(', ')}), persisting available metrics`
+      );
     }
 
     await this.pool.query(
@@ -23,13 +36,13 @@ export class NightlyMetricsPipeline {
       `,
       [
         day,
-        metrics.vr.violation_rate,
-        metrics.rsi.rollback_severity_index,
-        metrics.css.cohort_stability_score,
-        metrics.id.impact_drift,
-        metrics.grs.avg_risk_score,
-        metrics.grs.avg_threshold,
-        metrics.grs.avg_lambda
+        metrics.vr?.violation_rate ?? null,
+        metrics.rsi?.rollback_severity_index ?? null,
+        metrics.css?.cohort_stability_score ?? null,
+        metrics.id?.impact_drift ?? null,
+        metrics.grs?.avg_risk_score ?? null,
+        metrics.grs?.avg_threshold ?? null,
+        metrics.grs?.avg_lambda ?? null
       ]
     );
 

@@ -33,6 +33,7 @@ export interface CicCostComputeReport {
       prod: { tokens: number; cost: number };
     };
   };
+  history7d?: Array<{ date: string; tokens: number; cost: number; savings: number }>;
   budget?: {
     ema: number;
     alert: boolean;
@@ -45,12 +46,12 @@ export function generateCicCostComputeReport(): CicCostComputeReport {
   const projection = UsageLedger.getProjection(30);
   const gpuCost = getDailyGpuCost();
 
-  // Agent burn (exclude savings)
+  // Agent burn (actual spend, already separate from counterfactual local savings)
   const agentBurn: Record<string, { tokens: number; cost: number }> = {};
   Object.entries(summary.byAgent).forEach(([agent, stats]) => {
     agentBurn[agent] = {
       tokens: stats.tokens,
-      cost: stats.cost - stats.savings,
+      cost: stats.cost,
     };
   });
 
@@ -88,6 +89,10 @@ export function generateCicCostComputeReport(): CicCostComputeReport {
       burn: agentBurn,
       savings: agentSavings,
     },
+    env: {
+      daily: summary.byEnv,
+    },
+    history7d: summary.history7d,
     budget: {
       ema: summary.emaCost,
       alert: budgetAlert,

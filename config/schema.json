@@ -43,6 +43,27 @@
         }
       },
       "required": ["kg", "torquequery"]
+    },
+    "cloudRouting": {
+      "type": "object",
+      "description": "Deterministic cloud model-to-provider routing rules",
+      "properties": {
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "model": { "type": "string" },
+              "provider": { "type": "string" },
+              "max_latency_ms": { "type": "number", "minimum": 1 },
+              "max_tokens": { "type": "number", "minimum": 1 },
+              "priority": { "type": "number" }
+            },
+            "required": ["model", "provider"]
+          }
+        }
+      },
+      "required": ["rules"]
     }
   },
   "required": ["services"]

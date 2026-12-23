@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { Job } from './producer';
 
 export interface FailedJobRecord {
@@ -33,10 +34,12 @@ export class DeadLetterQueue {
    */
   push(job: Job, error: Error, failureReason: string = 'Unknown error'): DLQResult {
     const timestamp = Date.now();
+    const jobId = job.id || randomUUID();
+    const normalizedJob: Job = job.id ? job : { ...job, id: jobId };
 
     const record: FailedJobRecord = {
-      jobId: job.id || 'unknown',
-      originalJob: job,
+      jobId,
+      originalJob: normalizedJob,
       error: {
         name: error.name,
         message: error.message,
@@ -57,7 +60,7 @@ export class DeadLetterQueue {
 
     return {
       status: 'stored',
-      recordId: job.id || 'unknown',
+      recordId: jobId,
       timestamp,
     };
   }

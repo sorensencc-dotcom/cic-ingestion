@@ -19,7 +19,6 @@ export class ExecutionOrchestrator {
   private registry: AdapterRegistry;
   private policyEngine: PolicyEngine;
   private sandboxRuntime: SandboxRuntime;
-  private adapters: Map<string, Adapter> = new Map();
   private eventHandlers: Set<(event: any) => void> = new Set();
 
   constructor(
@@ -33,11 +32,10 @@ export class ExecutionOrchestrator {
   }
 
   /**
-   * Register adapter implementation
+   * Register adapter implementation in the unified registry
    */
   registerAdapter(adapter: Adapter): void {
-    const metadata = adapter.metadata();
-    this.adapters.set(metadata.id, adapter);
+    this.registry.registerImplementation(adapter);
   }
 
   /**
@@ -207,7 +205,7 @@ export class ExecutionOrchestrator {
 
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
         try {
-          const adapter = this.adapters.get(adapterId);
+          const adapter = this.registry.getImplementation(adapterId);
           if (!adapter) {
             throw new Error(`Adapter implementation not registered: ${adapterId}`);
           }

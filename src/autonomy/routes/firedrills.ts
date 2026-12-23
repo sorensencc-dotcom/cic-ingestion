@@ -7,24 +7,29 @@
  */
 
 import { Router, Request, Response } from "express";
-import { FireDrillManager, FireDrillConfig } from "../FireDrillManager.ts";
+import { FireDrillManager, FireDrillProvider } from "../FireDrillManager.ts";
 
 let fireDrillManager: FireDrillManager | null = null;
 
-export function getFireDrillManager(): FireDrillManager {
+export function getFireDrillManager(provider?: FireDrillProvider): FireDrillManager {
   if (!fireDrillManager) {
-    fireDrillManager = new FireDrillManager({
-      enabled: true,
-      reportToSLO: true,
-      failureThreshold: 100
-    });
+    fireDrillManager = new FireDrillManager(
+      {
+        enabled: true,
+        reportToSLO: true,
+        failureThreshold: 100
+      },
+      provider
+    );
+  } else if (provider) {
+    fireDrillManager.setProvider(provider);
   }
   return fireDrillManager;
 }
 
-export function createFireDrillRouter(): Router {
+export function createFireDrillRouter(provider?: FireDrillProvider): Router {
   const router = Router();
-  const manager = getFireDrillManager();
+  const manager = getFireDrillManager(provider);
 
   /**
    * POST /autonomy/firedrills/run

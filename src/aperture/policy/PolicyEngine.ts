@@ -7,6 +7,7 @@ import { PolicyDefinition, AuthorizationResult, LimitCheckResult } from '../type
 
 export class PolicyEngine {
   private policies: Map<string, PolicyDefinition> = new Map();
+  private activePolicyKeyByAgent: Map<string, string> = new Map();
   private agentLimitCounters: Map<string, Map<string, number>> = new Map();
   private agentTimestamps: Map<string, number> = new Map();
 
@@ -28,6 +29,7 @@ export class PolicyEngine {
 
     const key = `${definition.agent}-${definition.name}`;
     this.policies.set(key, definition);
+    this.activePolicyKeyByAgent.set(definition.agent, key);
 
     // Initialize counters for this agent if not present
     if (!this.agentLimitCounters.has(definition.agent)) {
@@ -223,17 +225,35 @@ export class PolicyEngine {
   }
 
   /**
-   * Get current policy for agent
+   * Get active policy for agent (1:1 explicit mapping)
    */
   getPolicyForAgent(agent: string): PolicyDefinition | null {
-    // Find the most recent (last loaded) policy for this agent
-    let lastPolicy: PolicyDefinition | null = null;
-    for (const [, policy] of this.policies) {
+    const key = this.activePolicyKeyByAgent.get(agent);
+    return key ? this.policies.get(key) || null : null;
+  }
+
+  /**
+   * List all policies registered for an agent (1:N)
+   */
+  getPoliciesForAgent(agent: string): PolicyDefinition[] {
+    const result: PolicyDefinition[] = [];
+    for (const policy of this.policies.values()) {
       if (policy.agent === agent) {
-        lastPolicy = policy;
+        result.push(policy);
       }
     }
-    return lastPolicy;
+    return result;
+  }
+
+  /**
+   * Explicitly select which loaded policy is active for an agent
+   */
+  setActivePolicy(agent: string, name: string): void {
+    const key = `${agent}-${name}`;
+    if (!this.policies.has(key)) {
+      throw new Error(`Policy ${name} not found for agent ${agent}`);
+    }
+    this.activePolicyKeyByAgent.set(agent, key);
   }
 
   /**

@@ -1,4 +1,5 @@
 import * as fs from "fs";
+import * as os from "os";
 import * as path from "path";
 import {
   recordIngestion,
@@ -7,12 +8,27 @@ import {
 } from "./ingestionManifest";
 import { RoutedIngestionDecision, VerificationResult, Cost, FileLockedError } from "./types";
 
-const MANIFEST_DIR = path.join(__dirname, "..", "..");
+const MANIFEST_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "cic-manifest-test-"));
 const MANIFEST_PATH = path.join(MANIFEST_DIR, "ingestionManifest.jsonl");
 const LOCK_PATH = path.join(MANIFEST_DIR, "ingestionManifest.lock");
 const TEMP_PATH = path.join(MANIFEST_DIR, "ingestionManifest.tmp");
 
 describe("Phase 27 Ingestion Manifest", () => {
+  const prevManifestDir = process.env.CIC_MANIFEST_DIR;
+
+  beforeAll(() => {
+    process.env.CIC_MANIFEST_DIR = MANIFEST_DIR;
+  });
+
+  afterAll(() => {
+    if (prevManifestDir === undefined) {
+      delete process.env.CIC_MANIFEST_DIR;
+    } else {
+      process.env.CIC_MANIFEST_DIR = prevManifestDir;
+    }
+    fs.rmSync(MANIFEST_DIR, { recursive: true, force: true });
+  });
+
   beforeEach(() => {
     // Clean up test files
     for (const file of [MANIFEST_PATH, LOCK_PATH, TEMP_PATH]) {

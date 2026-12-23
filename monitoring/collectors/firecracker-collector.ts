@@ -1,11 +1,17 @@
 import { firecrackerBootHistogram } from "../prometheus/sandbox-3-metrics";
 
-export async function collectFirecrackerMetrics() {
-  const bootTime = await measureBootTime(); // TODO: implement
-  firecrackerBootHistogram.observe(bootTime);
-}
+export type BootTimeMeasurer = () => Promise<number | null>;
 
-async function measureBootTime() {
-  // Placeholder: integrate with Firecracker host API
-  return Math.random() * 300;
+export async function collectFirecrackerMetrics(
+  measureFn?: BootTimeMeasurer
+): Promise<number | null> {
+  if (!measureFn) {
+    return null;
+  }
+  const bootTime = await measureFn();
+  if (typeof bootTime === "number" && Number.isFinite(bootTime)) {
+    firecrackerBootHistogram.observe(bootTime);
+    return bootTime;
+  }
+  return null;
 }

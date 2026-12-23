@@ -67,51 +67,53 @@ export const CostComputePanel: React.FC<{ apiBaseUrl?: string }> = ({
   }, [apiBaseUrl]);
 
   const panelStyle: React.CSSProperties = {
-    backgroundColor: '#0d0d0d',
-    color: '#e0e0e0',
-    padding: '20px',
-    borderRadius: '8px',
-    fontFamily: 'monospace',
-    fontSize: '14px',
+    backgroundColor: 'var(--forge)',
+    color: 'var(--bone)',
+    padding: 'var(--space-6)',
+    fontFamily: 'var(--font-body)',
   };
 
   const cardStyle: React.CSSProperties = {
-    backgroundColor: '#1a1a1a',
-    border: '1px solid #00ff88',
-    borderRadius: '6px',
-    padding: '16px',
-    marginBottom: '16px',
+    backgroundColor: 'var(--color-bg-card)',
+    border: '1px solid var(--color-border-default)',
+    padding: 'var(--space-4)',
+    marginBottom: 'var(--space-4)',
   };
 
   const headerStyle: React.CSSProperties = {
-    color: '#00ff88',
-    fontSize: '16px',
+    color: 'var(--brass)',
+    fontFamily: 'var(--font-ui)',
     fontWeight: 'bold',
-    marginBottom: '12px',
+    marginBottom: 'var(--space-3)',
     textTransform: 'uppercase',
-    letterSpacing: '0.05em',
+    letterSpacing: '0.25em',
   };
 
   const rowStyle: React.CSSProperties = {
     display: 'flex',
     justifyContent: 'space-between',
-    padding: '6px 0',
-    borderBottom: '1px solid #333',
+    padding: 'var(--space-2) 0',
+    borderBottom: '1px solid var(--color-border-default)',
+    fontFamily: 'var(--font-ui)',
+    letterSpacing: '0.05em',
   };
 
   const labelStyle: React.CSSProperties = {
-    color: '#999',
+    color: 'var(--ash)',
+    textTransform: 'uppercase',
   };
 
   const valueStyle: React.CSSProperties = {
-    color: '#fff',
+    color: 'var(--white)',
     fontWeight: 'bold',
   };
 
   if (loading && !usage) {
     return (
       <div style={panelStyle}>
-        <p style={{ color: '#00ff88' }}>Loading cost data...</p>
+        <p style={{ color: 'var(--ember)', fontFamily: 'var(--font-ui)', letterSpacing: '0.2em' }}>
+          LOADING COST DATA...
+        </p>
       </div>
     );
   }
@@ -119,7 +121,9 @@ export const CostComputePanel: React.FC<{ apiBaseUrl?: string }> = ({
   if (error) {
     return (
       <div style={panelStyle}>
-        <p style={{ color: '#ff6b6b' }}>Error: {error}</p>
+        <p style={{ color: 'var(--ember)', fontFamily: 'var(--font-ui)', letterSpacing: '0.2em' }}>
+          ERROR: {error}
+        </p>
       </div>
     );
   }
@@ -128,7 +132,7 @@ export const CostComputePanel: React.FC<{ apiBaseUrl?: string }> = ({
     <div style={panelStyle}>
       {/* Usage & Cost (24h) Card */}
       <div style={cardStyle}>
-        <div style={headerStyle}>📊 Usage & Cost (24h)</div>
+        <div style={headerStyle}>AUDIT // USAGE &amp; COST (24H)</div>
         <div style={rowStyle}>
           <span style={labelStyle}>Tokens</span>
           <span style={valueStyle}>{usage?.dailyTokens.toLocaleString() || 0}</span>
@@ -142,8 +146,8 @@ export const CostComputePanel: React.FC<{ apiBaseUrl?: string }> = ({
           <span style={valueStyle}>${usage?.emaCost.toFixed(4) || '0.0000'}</span>
         </div>
         {usage?.byStage && Object.keys(usage.byStage).length > 0 && (
-          <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #333' }}>
-            <div style={{ ...headerStyle, fontSize: '12px', marginBottom: '8px' }}>By Stage</div>
+          <div style={{ marginTop: 'var(--space-3)', paddingTop: 'var(--space-3)', borderTop: '1px solid var(--color-border-default)' }}>
+            <div style={{ ...headerStyle, marginBottom: 'var(--space-2)' }}>BY STAGE</div>
             {Object.entries(usage.byStage).map(([stage, tokens]) => (
               <div key={stage} style={rowStyle}>
                 <span style={labelStyle}>{stage}</span>
@@ -156,12 +160,12 @@ export const CostComputePanel: React.FC<{ apiBaseUrl?: string }> = ({
 
       {/* Per-Agent Burn Card */}
       <div style={cardStyle}>
-        <div style={headerStyle}>🔥 Agent Burn (24h)</div>
+        <div style={headerStyle}>AGENT // COMPUTE ALLOCATION (24H)</div>
         {Object.entries(agents).length > 0 ? (
           <div>
             {Object.entries(agents).map(([agent, data]) => (
-              <div key={agent} style={{ marginBottom: '12px', paddingBottom: '12px', borderBottom: '1px solid #333' }}>
-                <div style={{ ...headerStyle, fontSize: '12px', color: '#00ccff' }}>{agent}</div>
+              <div key={agent} style={{ marginBottom: 'var(--space-3)', paddingBottom: 'var(--space-3)', borderBottom: '1px solid var(--color-border-default)' }}>
+                <div style={{ ...headerStyle, color: 'var(--ember)' }}>{agent}</div>
                 <div style={rowStyle}>
                   <span style={labelStyle}>Tokens</span>
                   <span style={valueStyle}>{data.tokens.toLocaleString()}</span>
@@ -174,34 +178,34 @@ export const CostComputePanel: React.FC<{ apiBaseUrl?: string }> = ({
             ))}
           </div>
         ) : (
-          <p style={{ color: '#999' }}>No agent activity</p>
+          <p style={{ color: 'var(--ash)', fontFamily: 'var(--font-ui)' }}>NO ACTIVE AGENT RECORD</p>
         )}
       </div>
 
       {/* Local Model ROI Card */}
       <div style={cardStyle}>
-        <div style={headerStyle}>💰 Local Model ROI</div>
+        <div style={headerStyle}>METRIC // LOCAL INFERENCE ROI</div>
         <div style={rowStyle}>
           <span style={labelStyle}>Daily Savings (USD)</span>
-          <span style={{ ...valueStyle, color: '#4ade80' }}>
+          <span style={{ ...valueStyle, color: 'var(--brass)' }}>
             ${roi?.dailySavings.toFixed(4) || '0.0000'}
           </span>
         </div>
         <div style={rowStyle}>
-          <span style={labelStyle}>GPU Cost/Day (USD)</span>
+          <span style={labelStyle}>GPU Cost / Day (USD)</span>
           <span style={valueStyle}>${roi?.gpuCostPerDay.toFixed(4) || '0.0000'}</span>
         </div>
         <div style={rowStyle}>
           <span style={labelStyle}>ROI Multiplier</span>
-          <span style={{ ...valueStyle, color: roi && roi.roi > 1 ? '#4ade80' : '#999' }}>
+          <span style={{ ...valueStyle, color: roi && roi.roi > 1 ? 'var(--brass)' : 'var(--ash)' }}>
             {roi?.roi.toFixed(2)}x
           </span>
         </div>
       </div>
 
       {/* Last updated */}
-      <div style={{ textAlign: 'center', color: '#666', fontSize: '12px', marginTop: '16px' }}>
-        Last updated: {new Date().toLocaleTimeString()}
+      <div style={{ textAlign: 'center', color: 'var(--ash)', fontFamily: 'var(--font-ui)', letterSpacing: '0.2em', marginTop: 'var(--space-4)' }}>
+        LAST AUDIT: {new Date().toLocaleTimeString()}
       </div>
     </div>
   );

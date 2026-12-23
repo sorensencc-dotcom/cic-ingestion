@@ -29,8 +29,13 @@ export function loadOperatorOverrides(): OperatorOverridesMap {
 
     const raw = JSON.parse(fs.readFileSync(overridesPath, "utf-8"));
 
-    // Filter out metadata keys
-    cachedOverrides = Object.entries(raw).reduce((acc, [key, value]) => {
+    // Support explicit { metadata, overrides } envelope as well as legacy flat map
+    const sourceMap =
+      raw && typeof raw === "object" && raw.overrides && typeof raw.overrides === "object"
+        ? raw.overrides
+        : raw;
+
+    cachedOverrides = Object.entries(sourceMap || {}).reduce((acc, [key, value]) => {
       if (!key.startsWith("_")) {
         acc[key] = value as OperatorOverride;
       }

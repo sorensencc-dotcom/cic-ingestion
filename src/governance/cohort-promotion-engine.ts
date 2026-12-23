@@ -18,6 +18,8 @@
  * - IDLE: waiting for observation to complete
  */
 
+import { CohortDecisionStatus } from './contracts';
+
 /**
  * Custom metric evaluation criteria
  */
@@ -53,7 +55,7 @@ export interface CohortDecision {
   cohort_id: string;
   proposal_id: string;
   assignment_id: string;
-  decision: 'promote' | 'rollback' | 'hold' | 'idle';
+  decision: CohortDecisionStatus;
   metrics: readonly AggregatedMetric[];
   reason: string;
   observation_duration_ms: number;

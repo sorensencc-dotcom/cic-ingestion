@@ -80,12 +80,22 @@ interface ConsolidationEvent {
 
 // === State Management ===
 
-interface DocsManagerState {
+export interface DocsManagerGovernanceEntry {
+  type: string;
+  docId?: string;
+  timestamp: number;
+  sequenceId: number;
+}
+
+export interface DocsManagerState {
   lastSeenSequenceId: number;
   lastProcessedTimestamp: number;
   lastUpdated: string;
   eventsProcessed: number;
   eventsSkipped: number;
+  drift: Record<string, number>;
+  audits: AuditEvent[];
+  governance: DocsManagerGovernanceEntry[];
 }
 
 interface SegmentIndex {
@@ -121,7 +131,17 @@ function loadState(): DocsManagerState {
   try {
     if (fs.existsSync(STATE_FILE)) {
       const content = fs.readFileSync(STATE_FILE, "utf8");
-      return JSON.parse(content);
+      const parsed = JSON.parse(content);
+      return {
+        lastSeenSequenceId: parsed.lastSeenSequenceId ?? 0,
+        lastProcessedTimestamp: parsed.lastProcessedTimestamp ?? 0,
+        lastUpdated: parsed.lastUpdated ?? new Date().toISOString(),
+        eventsProcessed: parsed.eventsProcessed ?? 0,
+        eventsSkipped: parsed.eventsSkipped ?? 0,
+        drift: parsed.drift && typeof parsed.drift === "object" ? parsed.drift : {},
+        audits: Array.isArray(parsed.audits) ? parsed.audits : [],
+        governance: Array.isArray(parsed.governance) ? parsed.governance : [],
+      };
     }
   } catch (err) {
     console.warn(`Failed to load docs_manager state: ${err}`);
@@ -133,6 +153,9 @@ function loadState(): DocsManagerState {
     lastUpdated: new Date().toISOString(),
     eventsProcessed: 0,
     eventsSkipped: 0,
+    drift: {},
+    audits: [],
+    governance: [],
   };
 }
 
@@ -143,7 +166,12 @@ function saveState(state: DocsManagerState): void {
       fs.mkdirSync(dir, { recursive: true });
     }
     state.lastUpdated = new Date().toISOString();
-    fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2), "utf8");
+    const tmpFile = `${STATE_FILE}.tmp.${process.pid}`;
+    fs.writeFileSync(tmpFile, JSON.stringify(state, null, 2), "utf8");
+    if (fs.existsSync(STATE_FILE)) {
+      fs.unlinkSync(STATE_FILE);
+    }
+    fs.renameSync(tmpFile, STATE_FILE);
   } catch (err) {
     console.error(`Failed to save docs_manager state: ${err}`);
   }
@@ -325,7 +353,7 @@ function processEvent(event: DocsManagerEvent, cicState: CICState): void {
 
 // === Main Job ===
 
-export function runDocsManagerIngestionJob(cicState: CICState): void {
+export function runDocsManagerIngestionJob(cicState?: CICState): void {
   const state = loadState();
   let processed = 0;
   let skipped = 0;
@@ -380,7 +408,10 @@ export function runDocsManagerIngestionJob(cicState: CICState): void {
 
           // Process
           try {
-            processEvent(event, cicState);
+            processEvent(event, state);
+            if (cicState) {
+              processEvent(event, cicState);
+            }
             state.lastSeenSequenceId = event.sequenceId;
             state.lastProcessedTimestamp = event.timestamp;
             processed++;
@@ -420,12 +451,13 @@ export interface DocsManagerMetrics {
   eventsSkipped: number;
 }
 
-export function getDocsManagerMetrics(cicState: CICState): DocsManagerMetrics {
+export function getDocsManagerMetrics(cicState?: CICState): DocsManagerMetrics {
   const state = loadState();
-  const drift = cicState.drift["docs-manager"] ?? 0;
+  const source = cicState ?? state;
+  const drift = source.drift["docs-manager"] ?? 0;
 
   // Limit audits to last 50 for dashboard
-  const audits = cicState.audits.slice(-50);
+  const audits = source.audits.slice(-50);
 
   return {
     drift,

@@ -9,10 +9,22 @@ import {
   FileLockedError,
 } from "./types";
 
-const MANIFEST_DIR = path.join(__dirname, "..", "..");
-const MANIFEST_PATH = path.join(MANIFEST_DIR, "ingestionManifest.jsonl");
-const LOCK_PATH = path.join(MANIFEST_DIR, "ingestionManifest.lock");
-const TEMP_PATH = path.join(MANIFEST_DIR, "ingestionManifest.tmp");
+export function getManifestDir(): string {
+  return process.env.CIC_MANIFEST_DIR || __dirname;
+}
+
+export function getManifestPaths() {
+  const dir = getManifestDir();
+  return {
+    manifestDir: dir,
+    manifestPath: path.join(dir, "ingestionManifest.jsonl"),
+    lockPath: path.join(dir, "ingestionManifest.lock"),
+    tempPath: path.join(dir, "ingestionManifest.tmp"),
+    backupPath: path.join(dir, "ingestionManifest.backup.jsonl"),
+    archiveDir: path.join(dir, "manifests-archived"),
+  };
+}
+
 const LOCK_TIMEOUT_MS = 5000;
 
 export function recordIngestion(
@@ -58,25 +70,27 @@ export function recordIngestion(
       },
     };
 
+    const { manifestPath, tempPath } = getManifestPaths();
+
     // Write to temp file
     const line = JSON.stringify(record) + "\n";
-    fs.writeFileSync(TEMP_PATH, line, { flag: "w" });
+    fs.writeFileSync(tempPath, line, { flag: "w" });
 
     // fsync temp
-    const fd = fs.openSync(TEMP_PATH, "a");
+    const fd = fs.openSync(tempPath, "a");
     fs.fsyncSync(fd);
     fs.closeSync(fd);
 
     // Append temp to manifest
-    fs.appendFileSync(MANIFEST_PATH, line, { encoding: "utf-8" });
+    fs.appendFileSync(manifestPath, line, { encoding: "utf-8" });
 
     // fsync manifest
-    const manifestFd = fs.openSync(MANIFEST_PATH, "a");
+    const manifestFd = fs.openSync(manifestPath, "a");
     fs.fsyncSync(manifestFd);
     fs.closeSync(manifestFd);
 
     // Clean up temp
-    fs.unlinkSync(TEMP_PATH);
+    fs.unlinkSync(tempPath);
   } finally {
     // Release lock
     releaseLock();
@@ -84,12 +98,13 @@ export function recordIngestion(
 }
 
 export function loadManifest(): ManifestRecord[] {
-  if (!fs.existsSync(MANIFEST_PATH)) {
+  const { manifestPath } = getManifestPaths();
+  if (!fs.existsSync(manifestPath)) {
     return [];
   }
 
   const records: ManifestRecord[] = [];
-  const content = fs.readFileSync(MANIFEST_PATH, "utf-8");
+  const content = fs.readFileSync(manifestPath, "utf-8");
   const lines = content.split("\n").filter((line) => line.trim());
 
   for (const line of lines) {
@@ -133,10 +148,11 @@ export function backfillFromProcessedLines(
 }
 
 function acquireLock(timeoutMs: number = LOCK_TIMEOUT_MS): boolean {
+  const { lockPath } = getManifestPaths();
   const startTime = Date.now();
   while (Date.now() - startTime < timeoutMs) {
     try {
-      fs.writeFileSync(LOCK_PATH, "", { flag: "wx" });
+      fs.writeFileSync(lockPath, "", { flag: "wx" });
       return true;
     } catch (err: any) {
       if (err.code === "EEXIST") {
@@ -155,9 +171,10 @@ function acquireLock(timeoutMs: number = LOCK_TIMEOUT_MS): boolean {
 }
 
 function releaseLock(): void {
+  const { lockPath } = getManifestPaths();
   try {
-    if (fs.existsSync(LOCK_PATH)) {
-      fs.unlinkSync(LOCK_PATH);
+    if (fs.existsSync(lockPath)) {
+      fs.unlinkSync(lockPath);
     }
   } catch (err) {
     console.warn("Failed to release manifest lock:", err);

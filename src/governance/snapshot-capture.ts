@@ -4,50 +4,124 @@
  * Captures pre-deployment config + feature flag state so Phase 6/7 rollback
  * has a known-good snapshot to restore. Phase 5 must call
  * capturePreDeploymentSnapshot() after variant approval but before deployment.
+ *
+ * Uses the shared Phase 5 <-> Phase 7 snapshot contract (`snapshot-contract.ts`)
+ * so captured snapshots can be consumed directly by Phase7ConfigRollback and
+ * Phase7FeatureFlagRollback.
  */
 
-export interface DeploymentSnapshot {
-  proposal_id: string;
-  variant_id: string;
-  config_snapshot: Record<string, any>;
-  feature_flags_snapshot: Record<string, boolean>;
-  captured_at: number;
-}
+import {
+  ConfigSnapshot,
+  DeploymentSnapshot,
+  FeatureFlagSnapshot,
+  FlagState,
+  computeConfigChecksum,
+  configSnapshotKey,
+  deploymentSnapshotKey,
+  featureFlagSnapshotKey,
+} from './snapshot-contract';
+
+export type { DeploymentSnapshot, ConfigSnapshot, FeatureFlagSnapshot, FlagState };
 
 interface SnapshotRegistry {
   snapshots: Map<string, DeploymentSnapshot>;
+  configSnapshots: Map<string, ConfigSnapshot>;
+  flagSnapshots: Map<string, FeatureFlagSnapshot>;
 }
 
 export class Phase5SnapshotCapture {
-  private registry: SnapshotRegistry = { snapshots: new Map() };
+  private registry: SnapshotRegistry = {
+    snapshots: new Map(),
+    configSnapshots: new Map(),
+    flagSnapshots: new Map(),
+  };
 
   /**
    * Phase 5 must call this after variant approval but before deployment.
-   * Captures current config state + feature flag state.
+   * Captures current config state + feature flag state in both the unified
+   * DeploymentSnapshot form and the Phase 7 ConfigSnapshot / FeatureFlagSnapshot forms.
    */
   capturePreDeploymentSnapshot(
     proposalId: string,
     variantId: string,
     configState: Record<string, any>,
-    featureFlagState: Record<string, boolean>
+    featureFlagState: Record<string, boolean>,
+    etcdRevision = 0
   ): DeploymentSnapshot {
+    const capturedAt = Date.now();
+    const configCopy = { ...configState };
+    const flagsCopy = { ...featureFlagState };
+    const checksum = computeConfigChecksum(configCopy);
+
     const snapshot: DeploymentSnapshot = {
       proposal_id: proposalId,
       variant_id: variantId,
-      config_snapshot: { ...configState },
-      feature_flags_snapshot: { ...featureFlagState },
-      captured_at: Date.now(),
+      proposalId,
+      variantId,
+      config_snapshot: configCopy,
+      feature_flags_snapshot: flagsCopy,
+      config_checksum: checksum,
+      captured_at: capturedAt,
     };
 
-    const key = `${proposalId}:${variantId}`;
-    this.registry.snapshots.set(key, snapshot);
+    this.registry.snapshots.set(deploymentSnapshotKey(proposalId, variantId), snapshot);
+
+    this.registry.configSnapshots.set(configSnapshotKey(proposalId, variantId), {
+      proposalId,
+      variantId,
+      configState: configCopy,
+      checksum,
+      etcdRevision,
+      timestamp: capturedAt,
+    });
+
+    const flagStates: Record<string, FlagState> = {};
+    for (const [name, enabled] of Object.entries(flagsCopy)) {
+      flagStates[name] = {
+        name,
+        enabled,
+        strategies: [{ name: 'default' }],
+      };
+    }
+
+    this.registry.flagSnapshots.set(featureFlagSnapshotKey(proposalId, variantId), {
+      proposalId,
+      variantId,
+      flags: flagStates,
+      timestamp: capturedAt,
+    });
 
     return snapshot;
   }
 
   getSnapshot(proposalId: string, variantId: string): DeploymentSnapshot | undefined {
-    const key = `${proposalId}:${variantId}`;
-    return this.registry.snapshots.get(key);
+    return this.registry.snapshots.get(deploymentSnapshotKey(proposalId, variantId));
+  }
+
+  getConfigSnapshot(proposalId: string, variantId: string): ConfigSnapshot | undefined {
+    return this.registry.configSnapshots.get(configSnapshotKey(proposalId, variantId));
+  }
+
+  getFeatureFlagSnapshot(proposalId: string, variantId: string): FeatureFlagSnapshot | undefined {
+    return this.registry.flagSnapshots.get(featureFlagSnapshotKey(proposalId, variantId));
+  }
+
+  /**
+   * Adapter for Phase7ConfigRollback SnapshotRegistryClient.
+   */
+  asConfigRegistryClient(): { get(key: string): Promise<ConfigSnapshot | undefined> } {
+    return {
+      get: async (key: string) => this.registry.configSnapshots.get(key),
+    };
+  }
+
+  /**
+   * Adapter for Phase7FeatureFlagRollback SnapshotRegistry.
+   */
+  asFeatureFlagRegistry(): { get(key: string): FeatureFlagSnapshot | undefined } {
+    return {
+      get: (key: string) => this.registry.flagSnapshots.get(key),
+    };
   }
 
   hasSnapshot(proposalId: string, variantId: string): boolean {

@@ -200,7 +200,7 @@ export class IngestionDaemon {
       }
 
       // Ingest docs-manager events (independent stream)
-      runDocsManagerIngestionJob(state as any);
+      runDocsManagerIngestionJob();
 
       // Update SLA Metrics
       const backlog = totalLines - this.processedLines.size;

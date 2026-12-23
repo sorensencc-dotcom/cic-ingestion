@@ -39,20 +39,20 @@ export class Producer {
    */
   enqueue(job: Job): EnqueueResult {
     const timestamp = Date.now();
+    // Generate jobId at boundary if not provided
+    const jobId = job.id || randomUUID();
 
     // Check for queue overflow
     if (this.queue.length >= this.maxQueueSize) {
       log('Queue overflow: max size', this.maxQueueSize, 'reached');
       return {
         status: 'rejected',
-        jobId: job.id || 'unknown',
+        jobId,
         timestamp,
         message: `Queue overflow: max size ${this.maxQueueSize} reached`,
       };
     }
 
-    // Generate jobId if not provided
-    const jobId = job.id || randomUUID();
     const enqueuedJob: Job = {
       ...job,
       id: jobId,

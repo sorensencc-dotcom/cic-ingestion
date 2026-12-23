@@ -1,5 +1,6 @@
 import { describe, it, expect } from '@jest/globals';
 import { clientSessionExtractor, ClientSessionEntry } from './clientSessionExtractor';
+import { verifyIngestionEntry } from '../ingestion/verify';
 
 describe('clientSessionExtractor', () => {
   it('extracts session metadata correctly', async () => {
@@ -41,5 +42,22 @@ describe('clientSessionExtractor', () => {
     expect(result.tokens).toBeNull();
     expect(result.driftSignals.latency).toBeUndefined();
     expect(result.driftSignals.tokens).toBeUndefined();
+    expect(verifyIngestionEntry(result).ok).toBe(true);
+  });
+
+  it('produces an envelope that passes verifyIngestionEntry', async () => {
+    const entry: ClientSessionEntry = {
+      type: 'raw_session',
+      timestamp: 1718000000000,
+      backend: 'ollama',
+      request: { prompt: 'ping' },
+      response: { meta: { latency_ms: 42 }, usage: { total_tokens: 10 } },
+    };
+
+    const result = await clientSessionExtractor(entry);
+    expect(typeof result.id).toBe('string');
+    expect(result.source).toBe('ollama');
+    expect(result.payload).toBeDefined();
+    expect(verifyIngestionEntry(result)).toEqual({ ok: true });
   });
 });

@@ -3,7 +3,7 @@
  * Central registry for all executable adapters
  */
 
-import { AdapterDefinition } from '../types';
+import { Adapter, AdapterDefinition } from '../types';
 
 /**
  * Simple JSON Schema validator
@@ -47,11 +47,12 @@ function validateAgainstSchema(input: any, schema: any): { valid: boolean; error
 
 export class AdapterRegistry {
   private adapters: Map<string, AdapterDefinition> = new Map();
+  private implementations: Map<string, Adapter> = new Map();
 
   /**
-   * Register or update an adapter definition
+   * Register or update an adapter definition (and optional runtime implementation)
    */
-  register(definition: AdapterDefinition): void {
+  register(definition: AdapterDefinition, implementation?: Adapter): void {
     if (!definition.id || !definition.id.includes('.')) {
       throw new Error(`Invalid adapter ID: ${definition.id}. Expected format: {category}.{operation}`);
     }
@@ -65,6 +66,58 @@ export class AdapterRegistry {
     }
 
     this.adapters.set(definition.id, definition);
+    if (implementation) {
+      this.implementations.set(definition.id, implementation);
+    }
+  }
+
+  /**
+   * Register a runtime adapter implementation and ensure its metadata is in the registry.
+   */
+  registerImplementation(
+    adapter: Adapter,
+    definitionOverrides?: Partial<AdapterDefinition>
+  ): void {
+    const meta = adapter.metadata();
+    if (!this.adapters.has(meta.id)) {
+      const category = (meta.id.split('.')[0] || 'shell') as AdapterDefinition['category'];
+      const schemas = adapter.schema();
+      this.register({
+        id: meta.id,
+        name: meta.name,
+        description: meta.name,
+        category,
+        inputSchema: schemas.input,
+        outputSchema: schemas.output,
+        policy: {
+          cost: 1,
+          maxExecutionMs: 30000,
+          maxRetries: 1,
+          deterministic: false,
+        },
+        accessControl: {},
+        implementation: {
+          module: meta.id,
+          version: meta.version,
+        },
+        ...definitionOverrides,
+      });
+    }
+    this.implementations.set(meta.id, adapter);
+  }
+
+  /**
+   * Lookup runtime adapter implementation by ID
+   */
+  getImplementation(id: string): Adapter | null {
+    return this.implementations.get(id) || null;
+  }
+
+  /**
+   * Check if runtime implementation is registered
+   */
+  hasImplementation(id: string): boolean {
+    return this.implementations.has(id);
   }
 
   /**

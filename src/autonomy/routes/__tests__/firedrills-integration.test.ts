@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import { AutonomyAPIServer } from "../../AutonomyAPIServer";
+import { MockProvider } from "../../../tests/mocks/mockProvider";
 
 describe("D-Phase: Fire-Drill Integration (AutonomyAPIServer)", () => {
   let server: AutonomyAPIServer;
@@ -8,7 +9,8 @@ describe("D-Phase: Fire-Drill Integration (AutonomyAPIServer)", () => {
   beforeEach(async () => {
     server = new AutonomyAPIServer({
       port: 3099,
-      host: "localhost"
+      host: "localhost",
+      fireDrillProvider: new MockProvider(),
     });
     await server.start();
   });

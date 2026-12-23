@@ -8,11 +8,20 @@ export interface CloudModelSpec {
   type: CloudModelType;
   provider: string;
   supported: boolean;
+  apiBase?: string;
   auth: {
     envVar: string;
     required: boolean;
   };
 }
+
+export const CLOUD_PROVIDER_API_BASES: Record<string, string> = {
+  openrouter: "https://openrouter.ai/api/v1",
+  huggingface: "https://api-inference.huggingface.co/v1",
+  groq: "https://api.groq.com/openai/v1",
+  together: "https://api.together.xyz/v1",
+  deepinfra: "https://api.deepinfra.com/v1/openai",
+};
 
 export const CLOUD_MODEL_SPECS: Record<string, CloudModelSpec> = {
   // OpenRouter models
