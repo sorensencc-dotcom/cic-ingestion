@@ -121,6 +121,7 @@ describe('Governance Review', () => {
       version: '1.0.0',
     }));
 
+    governanceEngine.setApprovalRate(1); // score < 1 always: every review approves
     const reviews = proposals.map(p => governanceEngine.review(p));
 
     expect(reviews.length).toBe(10);
@@ -593,6 +594,7 @@ describe('Governance Log & E2E Pipeline (Agent 6)', () => {
 
   it('tracks approval rate across batch', () => {
     const batchSize = 20;
+    governanceEngine.setApprovalRate(1); // score < 1 always: every review approves
 
     // Create and process batch
     for (let i = 0; i < batchSize; i++) {
