@@ -1,0 +1,21 @@
+PHASE_27_INTEGRATION.md
+  s_16f96a7a9e008e::t_ab9f5ca0952f4f 42-44,651-653,657-662
+PHASE_27_README.md
+  s_16f96a7a9e008e::t_ab9f5ca0952f4f 67-69,246-250
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c54e32d68c9775e1b25dd0c4ad2cefd125a18a64",
+  "prompts": {},
+  "sessions": {
+    "s_16f96a7a9e008e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b4f56393-426f-4bd3-815f-f445b5b39c67",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Soren <sorensencc@gmail.com>"
+    }
+  }
+}
