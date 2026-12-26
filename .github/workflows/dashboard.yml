@@ -1,9 +1,8 @@
 name: Dashboard Summary
 
+# Schedule removed: repo is parked (see README.md). The validator only echoes.
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "0 3 * * *"
 
 jobs:
   validate:

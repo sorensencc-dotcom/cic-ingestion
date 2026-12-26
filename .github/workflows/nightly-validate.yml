@@ -1,8 +1,7 @@
 name: Nightly Validator
 
+# Schedule removed: repo is parked (see README.md). The validator only echoes.
 on:
-  schedule:
-    - cron: "0 2 * * *"
   workflow_dispatch:
 
 jobs:
