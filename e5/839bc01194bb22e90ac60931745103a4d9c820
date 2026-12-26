@@ -1,0 +1,23 @@
+README.md
+  s_fea9ccb3508abd::t_fdb683c05a1122 1-10
+.github/workflows/nightly-validate.yml
+  s_fea9ccb3508abd::t_fdb683c05a1122 3
+.github/workflows/dashboard.yml
+  s_fea9ccb3508abd::t_fdb683c05a1122 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e5839bc01194bb22e90ac60931745103a4d9c820",
+  "prompts": {},
+  "sessions": {
+    "s_fea9ccb3508abd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "983a49f4-b529-48dd-b742-5da1834b1ac5",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "Soren <sorensencc@gmail.com>"
+    }
+  }
+}
