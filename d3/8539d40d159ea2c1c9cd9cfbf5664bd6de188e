@@ -1,0 +1,19 @@
+.trail/learnings/2026-12-26-this-repo-was-parked-rather-than-soren.md
+  s_dffee53b9a33b0::t_93c73db8f965df 1-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d38539d40d159ea2c1c9cd9cfbf5664bd6de188e",
+  "prompts": {},
+  "sessions": {
+    "s_dffee53b9a33b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e9d07b6f-2b1a-40fc-98d0-66d58e2d5a86",
+        "model": "unknown"
+      },
+      "human_author": "Soren <sorensencc@gmail.com>"
+    }
+  }
+}
