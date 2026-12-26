@@ -39,7 +39,9 @@ services:
       - "3000:3000"
     environment:
       PORT: 3000
-      FAMILYSEARCH_API_KEY: ${FAMILYSEARCH_API_KEY}
+      FAMILYSEARCH_ENV: ${FAMILYSEARCH_ENV}
+      FAMILYSEARCH_APP_KEY: ${FAMILYSEARCH_APP_KEY}
+      FAMILYSEARCH_ACCESS_TOKEN: ${FAMILYSEARCH_ACCESS_TOKEN}
       TORQUE_QUERY_URL: http://torque-query:9000
       CHAT_AGENT_URL: http://chat-agent:8000
       SLACK_WEBHOOK: ${SLACK_WEBHOOK}
@@ -646,11 +648,18 @@ spec:
         ports:
         - containerPort: 3000
         env:
-        - name: FAMILYSEARCH_API_KEY
+        - name: FAMILYSEARCH_ENV
+          value: "production"
+        - name: FAMILYSEARCH_APP_KEY
           valueFrom:
             secretKeyRef:
               name: cic-secrets
-              key: familysearch-api-key
+              key: familysearch-app-key
+        - name: FAMILYSEARCH_ACCESS_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: cic-secrets
+              key: familysearch-access-token
         - name: TORQUE_QUERY_URL
           value: "http://torque-query:9000"
         - name: CHAT_AGENT_URL

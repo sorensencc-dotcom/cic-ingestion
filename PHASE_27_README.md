@@ -64,14 +64,9 @@ import { FamilySearchAdapter } from "@cic/cic-ingestion";
 
 const service = new AdapterIntegrationService();
 
-const fsAdapter = new FamilySearchAdapter({
-  name: "familysearch",
-  version: "1.0.0",
-  timeout: 10000,
-  retries: 3,
-  apiUrl: "https://api.familysearch.org",
-  apiKey: process.env.FAMILYSEARCH_API_KEY || "",
-});
+// Reads FAMILYSEARCH_ENV, FAMILYSEARCH_APP_KEY, FAMILYSEARCH_ACCESS_TOKEN and,
+// optionally, FAMILYSEARCH_REFRESH_TOKEN / FAMILYSEARCH_CLIENT_SECRET.
+const fsAdapter = FamilySearchAdapter.fromEnv();
 
 service.registerAdapter("familysearch", fsAdapter);
 ```
@@ -248,8 +243,11 @@ Failures:
 
 ```bash
 # FamilySearch API
-FAMILYSEARCH_API_URL=https://api.familysearch.org
-FAMILYSEARCH_API_KEY=<api_key>
+FAMILYSEARCH_ENV=beta                  # beta | integration | production
+FAMILYSEARCH_APP_KEY=<app_key>         # OAuth client_id
+FAMILYSEARCH_ACCESS_TOKEN=<token>
+FAMILYSEARCH_REFRESH_TOKEN=<token>     # optional, enables refresh
+FAMILYSEARCH_CLIENT_SECRET=<secret>    # optional
 
 # Webhooks
 SLACK_WEBHOOK=https://hooks.slack.com/services/...
